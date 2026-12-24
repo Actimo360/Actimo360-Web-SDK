@@ -1,0 +1,822 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Help Center SDK playground: several embeds on one page</title>
+		<style>
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				font-family: system-ui, sans-serif;
+				background: #eceef4;
+				color: #222;
+				height: 100vh;
+				display: grid;
+				grid-template-columns: 400px 1fr;
+			}
+			aside {
+				background: #fff;
+				border-right: 1px solid #ddd;
+				display: grid;
+				grid-template-rows: auto 1fr auto;
+				min-height: 0;
+			}
+			aside > header {
+				padding: 0.75rem 1rem;
+				border-bottom: 1px solid #e3e5ea;
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+			}
+			aside h1 {
+				font-size: 1rem;
+				margin: 0;
+				margin-right: auto;
+			}
+			.panels {
+				overflow: auto;
+				padding: 0.75rem 1rem;
+				display: grid;
+				gap: 0.75rem;
+				align-content: start;
+			}
+			fieldset {
+				border: 1px solid #e3e5ea;
+				border-radius: 8px;
+				padding: 0.6rem 0.75rem 0.75rem;
+				display: grid;
+				gap: 0.5rem;
+				margin: 0;
+			}
+			legend {
+				font-size: 0.75rem;
+				font-weight: 600;
+				color: #555;
+				padding: 0 0.3rem;
+			}
+			label {
+				display: grid;
+				gap: 0.2rem;
+				font-size: 0.72rem;
+				color: #555;
+			}
+			label.inline {
+				display: flex;
+				align-items: center;
+				gap: 0.4rem;
+				font-size: 0.8rem;
+				color: #222;
+			}
+			input,
+			textarea,
+			select {
+				font:
+					12px/1.4 ui-monospace,
+					monospace;
+				border: 1px solid #ccc;
+				border-radius: 4px;
+				padding: 0.35rem;
+				width: 100%;
+				background: #fff;
+			}
+			textarea {
+				min-height: 56px;
+				resize: vertical;
+			}
+			.row {
+				display: flex;
+				gap: 0.4rem;
+				flex-wrap: wrap;
+				align-items: center;
+			}
+			button {
+				font: inherit;
+				font-size: 0.8rem;
+				padding: 0.3rem 0.65rem;
+				border: 1px solid #ccc;
+				background: #fff;
+				border-radius: 6px;
+				cursor: pointer;
+				white-space: nowrap;
+			}
+			button.primary {
+				background: #2b2d33;
+				color: #fff;
+				border-color: #2b2d33;
+			}
+			button.danger {
+				color: #b00020;
+				border-color: #e0a0a8;
+			}
+			button.small {
+				font-size: 0.7rem;
+				padding: 0.15rem 0.45rem;
+			}
+			button:disabled {
+				opacity: 0.45;
+				cursor: default;
+			}
+			.hint {
+				font-size: 0.72rem;
+				color: #666;
+				margin: 0;
+				line-height: 1.4;
+			}
+			.hint.ok {
+				color: #1b7a2e;
+			}
+			.hint.warn {
+				color: #b00020;
+			}
+			.embed {
+				border: 1px solid #e3e5ea;
+				border-radius: 6px;
+				padding: 0.5rem;
+				display: grid;
+				gap: 0.35rem;
+				background: #fafbfc;
+			}
+			.embed .grid2 {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 0.35rem;
+			}
+			.embed > .row > .label {
+				flex: 1;
+			}
+			aside > footer {
+				border-top: 1px solid #e3e5ea;
+				padding: 0.6rem 1rem;
+				display: grid;
+				gap: 0.4rem;
+			}
+			main {
+				overflow: auto;
+				padding: 1rem;
+				display: grid;
+				gap: 1rem;
+				align-content: start;
+			}
+			main .empty {
+				color: #777;
+				font-size: 0.9rem;
+			}
+			.portal {
+				background: #fff;
+				border: 1px solid #d5d7de;
+				border-radius: 10px;
+				padding: 0.75rem;
+				display: grid;
+				gap: 0.75rem;
+			}
+			.portal > header {
+				display: flex;
+				align-items: center;
+				gap: 0.6rem;
+				font-size: 0.85rem;
+			}
+			.portal > header .ids {
+				color: #666;
+				font:
+					12px ui-monospace,
+					monospace;
+				margin-right: auto;
+				word-break: break-all;
+			}
+			.trees {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+				gap: 0.75rem;
+			}
+			.tree {
+				border: 1px solid #e3e5ea;
+				border-radius: 8px;
+				display: grid;
+				grid-template-rows: auto auto 1fr auto;
+				min-height: 0;
+			}
+			.tree > header {
+				display: flex;
+				align-items: center;
+				gap: 0.4rem;
+				padding: 0.45rem 0.6rem;
+				border-bottom: 1px solid #e3e5ea;
+				font-size: 0.8rem;
+			}
+			.tree > header .label {
+				font-weight: 600;
+				margin-right: auto;
+			}
+			.tree .meta {
+				padding: 0.3rem 0.6rem;
+				font:
+					11px/1.5 ui-monospace,
+					monospace;
+				color: #555;
+				border-bottom: 1px solid #eef0f3;
+				display: flex;
+				gap: 0.75rem;
+				flex-wrap: wrap;
+			}
+			.badge {
+				padding: 0.1rem 0.5rem;
+				border-radius: 999px;
+				background: #f0f0f0;
+				font:
+					12px ui-monospace,
+					monospace;
+			}
+			.badge[data-state='ready'] {
+				background: #e3f7e3;
+			}
+			.badge[data-state='timed-out'],
+			.badge[data-state='error'] {
+				background: #fde3e3;
+			}
+			.badge[data-state='destroyed'] {
+				background: #eee;
+				color: #888;
+			}
+			/* The loader's iframe is height: 100%, so the mount needs a definite height. */
+			.mount {
+				height: var(--mount-height, 600px);
+				background: #fafafa;
+			}
+			.log {
+				max-height: 120px;
+				overflow: auto;
+				margin: 0;
+				padding: 0.4rem 0.6rem;
+				border-top: 1px solid #e3e5ea;
+				font:
+					11px/1.5 ui-monospace,
+					monospace;
+				white-space: pre-wrap;
+				color: #444;
+			}
+			.log .err {
+				color: #b00020;
+			}
+			.log .ok {
+				color: #1b7a2e;
+			}
+		</style>
+	</head>
+	<body>
+		<aside>
+			<header>
+				<h1>Help Center playground</h1>
+				<button id="reset" class="small">Reset to defaults</button>
+			</header>
+
+			<div class="panels">
+				<fieldset>
+					<legend>CRM</legend>
+					<label>
+						Loader URL
+						<input id="loaderUrl" placeholder="https://crm.example.com/sdk/loader.js" />
+					</label>
+					<div class="row">
+						<button class="small" data-loader="https://dash.actimo360.com/sdk/loader.js">
+							Production
+						</button>
+						<button class="small" data-loader="mock">Mock CRM (this repo)</button>
+						<span class="hint" id="originHint"></span>
+					</div>
+				</fieldset>
+
+				<fieldset>
+					<legend>Session (this tab only, never written to disk or logged)</legend>
+					<label class="inline">
+						<input type="checkbox" id="signedIn" />
+						Signed in: pass <code>user</code> and <code>token</code> to every portal
+					</label>
+					<label>
+						Access token (a leading <code>Bearer </code> is removed)
+						<input id="token" type="password" autocomplete="off" />
+					</label>
+					<p class="hint" id="tokenInfo">No token.</p>
+					<label>
+						User JSON (unverified prefill; the CRM wants <code>phone</code> in E.164)
+						<textarea
+							id="user"
+							placeholder='{"name":"Alex Doe","phone":"+8801XXXXXXXXX"}'
+						></textarea>
+					</label>
+					<label>
+						Mount height
+						<select id="height">
+							<option value="420px">420 px</option>
+							<option value="600px" selected>600 px</option>
+							<option value="760px">760 px</option>
+						</select>
+					</label>
+				</fieldset>
+
+				<fieldset>
+					<legend>
+						Embeds (one loader instance each; same tenant + portal share a portal handle)
+					</legend>
+					<div id="embeds"></div>
+					<div class="row">
+						<button id="addEmbed" class="small">+ Add embed</button>
+						<button id="importJson" class="small">Import JSON</button>
+						<button id="exportJson" class="small">Copy JSON</button>
+					</div>
+				</fieldset>
+			</div>
+
+			<footer>
+				<div class="row">
+					<button id="render" class="primary">Render all</button>
+					<button id="destroyAll" class="danger" disabled>Destroy all</button>
+				</div>
+				<p class="hint" id="summary">Nothing rendered yet.</p>
+			</footer>
+		</aside>
+
+		<main id="portals">
+			<p class="empty">Press <b>Render all</b>.</p>
+		</main>
+
+		<template id="embedRow">
+			<div class="embed">
+				<div class="row">
+					<input class="label" data-key="label" placeholder="Label" />
+					<label class="inline"><input type="checkbox" data-key="enabled" checked /> on</label>
+					<button class="small" data-action="dup" title="Duplicate">⧉</button>
+					<button class="small danger" data-action="remove" title="Remove">✕</button>
+				</div>
+				<label>tenantSlug <input data-key="tenantSlug" /></label>
+				<div class="grid2">
+					<label>portalId <input data-key="portalId" /></label>
+					<label>treeId <input data-key="treeId" /></label>
+				</div>
+				<div class="grid2">
+					<label
+						>filterTags (comma) <input data-key="filterTags" placeholder="billing, enterprise"
+					/></label>
+					<label
+						>categoryTags (comma) <input data-key="categoryTags" placeholder="vip, web"
+					/></label>
+				</div>
+			</div>
+		</template>
+
+		<script type="module">
+			import { createHelpCenter, HelpCenterError } from '/dist/index.js';
+
+			const $ = (id) => document.getElementById(id);
+			const MOCK_LOADER = `${location.protocol}//${location.hostname}:${
+				{ 8765: 4177, 5173: 4176 }[location.port] ?? 4174
+			}/sdk/loader.js`;
+			const DEFAULT_EMBEDS = [
+				{
+					label: 'Rider Help Center',
+					tenantSlug: 'foodi-express-ltd',
+					portalId: '01a23b25-658a-7739-a27f-010cc02d1812',
+					treeId: '01a23b27-d0ae-7536-9749-a001e2812cd0',
+					enabled: true
+				},
+				{
+					label: 'Second portal',
+					tenantSlug: 'foodi-express-ltd',
+					portalId: '01a23b2b-2082-7b62-9448-3c27a6029296',
+					treeId: '01a24a1b-01a6-7ce5-be6a-cecfce34bf65',
+					enabled: true
+				}
+			];
+			const ALLOWED = {
+				'https://dash.actimo360.com': ['http://localhost:8765'],
+				'http://10.70.58.3:30006': [
+					'http://localhost:8765',
+					'http://localhost:5173',
+					'http://localhost:5174'
+				]
+			};
+
+			// ---- persistence ------------------------------------------------------------------
+			// Ids are not secrets and live in localStorage. The loader URL, token and user JSON stay
+			// in sessionStorage and may also arrive through the URL fragment, which browsers never
+			// send to a server. The fragment is removed from the address bar right away.
+			const fragment = new URLSearchParams(location.hash.slice(1));
+			for (const key of ['loaderUrl', 'token', 'user']) {
+				if (fragment.has(key)) sessionStorage.setItem(`hc-multi:${key}`, fragment.get(key));
+			}
+			if (fragment.has('token') || fragment.has('user'))
+				sessionStorage.setItem('hc-multi:signedIn', '1');
+			if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+
+			const session = (key, value) =>
+				value === undefined
+					? sessionStorage.getItem(`hc-multi:${key}`)
+					: sessionStorage.setItem(`hc-multi:${key}`, value);
+			const stripBearer = (value) => value.trim().replace(/^bearer\s+/i, '');
+
+			$('loaderUrl').value = session('loaderUrl') ?? MOCK_LOADER;
+			$('token').value = stripBearer(session('token') ?? '');
+			$('user').value = session('user') ?? '';
+			$('signedIn').checked = session('signedIn') === '1';
+			$('height').value = localStorage.getItem('hc-multi:height') ?? '600px';
+			document.documentElement.style.setProperty('--mount-height', $('height').value);
+
+			$('loaderUrl').addEventListener('input', () => {
+				session('loaderUrl', $('loaderUrl').value);
+				updateOriginHint();
+			});
+			$('token').addEventListener('input', () => {
+				$('token').value = stripBearer($('token').value);
+				session('token', $('token').value);
+				updateTokenInfo();
+			});
+			$('user').addEventListener('input', () => session('user', $('user').value));
+			$('signedIn').addEventListener('change', () =>
+				session('signedIn', $('signedIn').checked ? '1' : '0')
+			);
+			$('height').addEventListener('change', () => {
+				localStorage.setItem('hc-multi:height', $('height').value);
+				document.documentElement.style.setProperty('--mount-height', $('height').value);
+			});
+			for (const button of document.querySelectorAll('[data-loader]')) {
+				button.addEventListener('click', () => {
+					$('loaderUrl').value =
+						button.dataset.loader === 'mock' ? MOCK_LOADER : button.dataset.loader;
+					$('loaderUrl').dispatchEvent(new Event('input'));
+				});
+			}
+
+			function updateOriginHint() {
+				const hint = $('originHint');
+				let origin;
+				try {
+					origin = new URL($('loaderUrl').value.trim()).origin;
+				} catch {
+					hint.textContent = 'Enter an absolute URL.';
+					hint.className = 'hint warn';
+					return;
+				}
+				const allowed = ALLOWED[origin];
+				if (!allowed) {
+					hint.textContent = `Unknown CRM; make sure it allows ${location.origin} in frame-ancestors.`;
+					hint.className = 'hint';
+				} else if (allowed.includes(location.origin)) {
+					hint.textContent = `${location.origin} is allowed by this CRM.`;
+					hint.className = 'hint ok';
+				} else {
+					hint.textContent = `This CRM does not allow ${location.origin}. Serve on ${allowed.join(' or ')}.`;
+					hint.className = 'hint warn';
+				}
+			}
+
+			// Decodes the JWT payload for display only. Nothing from the token is ever logged.
+			function decodeJwt(token) {
+				try {
+					const part = token.split('.')[1];
+					return JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/')));
+				} catch {
+					return null;
+				}
+			}
+			function updateTokenInfo() {
+				const info = $('tokenInfo');
+				const token = $('token').value;
+				if (!token) {
+					info.textContent = 'No token: trees render in public visibility unless a user is given.';
+					info.className = 'hint';
+					return;
+				}
+				const payload = decodeJwt(token);
+				if (!payload?.exp) {
+					info.textContent = 'Token set (not a decodable JWT; passed through as is).';
+					info.className = 'hint';
+					return;
+				}
+				const left = Math.round(payload.exp - Date.now() / 1000);
+				const who = payload.UserName ? ` for ${payload.UserName}` : '';
+				if (left <= 0) {
+					info.textContent = `Token${who} EXPIRED ${Math.round(-left / 60)} min ago. Paste a fresh one.`;
+					info.className = 'hint warn';
+				} else {
+					info.textContent = `Token${who} expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}.`;
+					info.className = left < 120 ? 'hint warn' : 'hint ok';
+				}
+			}
+			setInterval(updateTokenInfo, 1000);
+			updateTokenInfo();
+			updateOriginHint();
+
+			// ---- embed rows -------------------------------------------------------------------
+			function readRows() {
+				return [...document.querySelectorAll('#embeds .embed')].map((row) => {
+					const get = (key) => row.querySelector(`[data-key=${key}]`);
+					const list = (key) =>
+						get(key)
+							.value.split(',')
+							.map((s) => s.trim())
+							.filter(Boolean);
+					return {
+						label: get('label').value.trim(),
+						enabled: get('enabled').checked,
+						tenantSlug: get('tenantSlug').value.trim(),
+						portalId: get('portalId').value.trim(),
+						treeId: get('treeId').value.trim(),
+						filterTags: list('filterTags'),
+						categoryTags: list('categoryTags')
+					};
+				});
+			}
+			function saveRows() {
+				localStorage.setItem('hc-multi:embeds', JSON.stringify(readRows()));
+			}
+			function addRow(entry = {}) {
+				const row = $('embedRow').content.firstElementChild.cloneNode(true);
+				const set = (key, value) => (row.querySelector(`[data-key=${key}]`).value = value ?? '');
+				set('label', entry.label);
+				set('tenantSlug', entry.tenantSlug);
+				set('portalId', entry.portalId);
+				set('treeId', entry.treeId);
+				set('filterTags', (entry.filterTags ?? []).join(', '));
+				set('categoryTags', (entry.categoryTags ?? []).join(', '));
+				row.querySelector('[data-key=enabled]').checked = entry.enabled !== false;
+				row.addEventListener('input', saveRows);
+				row.querySelector('[data-action=remove]').onclick = () => {
+					row.remove();
+					saveRows();
+				};
+				row.querySelector('[data-action=dup]').onclick = () => {
+					const copy = readRows()[[...row.parentNode.children].indexOf(row)];
+					addRow({ ...copy, label: `${copy.label} (copy)` });
+					saveRows();
+				};
+				$('embeds').appendChild(row);
+			}
+			function loadRows(entries) {
+				$('embeds').replaceChildren();
+				for (const entry of entries) addRow(entry);
+				saveRows();
+			}
+			try {
+				loadRows(JSON.parse(localStorage.getItem('hc-multi:embeds')) ?? DEFAULT_EMBEDS);
+			} catch {
+				loadRows(DEFAULT_EMBEDS);
+			}
+			$('addEmbed').onclick = () => {
+				const last = readRows().at(-1);
+				addRow({ tenantSlug: last?.tenantSlug, portalId: last?.portalId, label: 'New tree' });
+				saveRows();
+			};
+			$('importJson').onclick = () => {
+				const text = prompt(
+					'Paste a JSON array of { label, tenantSlug, portalId, treeId, filterTags?, categoryTags? }'
+				);
+				if (!text) return;
+				try {
+					loadRows(JSON.parse(text));
+				} catch (err) {
+					alert(`Invalid JSON: ${err.message}`);
+				}
+			};
+			$('exportJson').onclick = async () => {
+				const json = JSON.stringify(readRows(), null, 2);
+				try {
+					await navigator.clipboard.writeText(json);
+					$('summary').textContent = 'Embeds JSON copied to the clipboard.';
+				} catch {
+					prompt('Copy the embeds JSON:', json);
+				}
+			};
+			$('reset').onclick = () => {
+				localStorage.removeItem('hc-multi:embeds');
+				sessionStorage.removeItem('hc-multi:loaderUrl');
+				loadRows(DEFAULT_EMBEDS);
+				$('loaderUrl').value = MOCK_LOADER;
+				updateOriginHint();
+			};
+
+			// ---- rendering --------------------------------------------------------------------
+			let client = null;
+			let clientLoaderUrl = null;
+
+			function getClient() {
+				const loaderUrl = $('loaderUrl').value.trim();
+				if (client && clientLoaderUrl === loaderUrl) return client;
+				client?.destroyAll();
+				// One client per loader URL. A page can hold one loader only; a different URL after a
+				// loader is on the page rejects with LOADER_CONFLICT, which the cards will show.
+				client = createHelpCenter({ loaderUrl, debug: true });
+				clientLoaderUrl = loaderUrl;
+				return client;
+			}
+
+			function sharedOptions() {
+				if (!$('signedIn').checked) return {};
+				const out = {};
+				const userText = $('user').value.trim();
+				if (userText) out.user = JSON.parse(userText);
+				if ($('token').value) {
+					// Read the field at call time, so a token pasted after render is used on the next
+					// ready or refresh. onRefreshToken answers the embed's refresh request the same way.
+					out.token = async () => $('token').value || null;
+					out.onRefreshToken = async () => {
+						const value = $('token').value;
+						if (!value) throw new Error('no token in the playground field');
+						return value;
+					};
+				}
+				return out;
+			}
+
+			const live = new Map(); // instance id -> ui
+			function logTo(ui, line, kind = '') {
+				const el = document.createElement('div');
+				if (kind) el.className = kind;
+				el.textContent = `${new Date().toLocaleTimeString()} ${line}`;
+				ui.log.prepend(el);
+			}
+			function setState(ui, state) {
+				ui.badge.dataset.state = state;
+				ui.badge.textContent = state;
+				refreshSummary();
+			}
+			function refreshSummary() {
+				const instances = client?.instances ?? [];
+				$('summary').textContent = instances.length
+					? `${instances.length} live: ` +
+						instances.map((i) => `${labelOf(i)}=${i.state}`).join(', ')
+					: 'Nothing live.';
+				$('destroyAll').disabled = instances.length === 0;
+				for (const section of document.querySelectorAll('.portal')) {
+					section.querySelector('.count').textContent = `${section.__portal.instances.length} live`;
+				}
+			}
+			const labelOf = (instance) =>
+				live.get(instance.id)?.label ?? instance.options.treeId.slice(0, 8);
+
+			function buildTreeCard(entry) {
+				const card = document.createElement('section');
+				card.className = 'tree';
+				card.innerHTML = `
+					<header>
+						<span class="label"></span>
+						<span class="badge" data-state="idle">idle</span>
+						<button class="small" data-action="reload" disabled>Reload</button>
+						<button class="small danger" data-action="destroy" disabled>Destroy</button>
+					</header>
+					<div class="meta"><span data-meta="id">no instance</span><span data-meta="visibility"></span><span data-meta="ready"></span></div>
+					<div class="mount"></div>
+					<pre class="log"></pre>`;
+				card.querySelector('.label').textContent = entry.label || entry.treeId;
+				return {
+					label: entry.label || entry.treeId.slice(0, 8),
+					card,
+					mount: card.querySelector('.mount'),
+					badge: card.querySelector('.badge'),
+					log: card.querySelector('.log'),
+					meta: (key) => card.querySelector(`[data-meta=${key}]`),
+					reload: card.querySelector('[data-action=reload]'),
+					destroy: card.querySelector('[data-action=destroy]')
+				};
+			}
+
+			async function renderTree(portal, entry, ui) {
+				setState(ui, 'rendering');
+				const treeOptions = { treeId: entry.treeId, mount: ui.mount };
+				if (entry.filterTags.length) treeOptions.filterTags = entry.filterTags;
+				if (entry.categoryTags.length) treeOptions.categoryTags = entry.categoryTags;
+				try {
+					const instance = await portal.render(treeOptions);
+					live.set(instance.id, ui);
+					ui.meta('id').textContent = instance.id;
+					ui.meta('visibility').textContent =
+						'visibility=' + (new URL(instance.iframe.src).searchParams.get('visibility') ?? '?');
+					logTo(ui, `rendered ${instance.id}`);
+					setState(ui, instance.state);
+					instance.on('ready', ({ readyAfterMs }) => {
+						ui.meta('ready').textContent = `ready in ${readyAfterMs} ms`;
+						logTo(ui, `ready after ${readyAfterMs} ms`, 'ok');
+						setState(ui, 'ready');
+					});
+					instance.on('timeout', ({ waitedMs }) => {
+						logTo(
+							ui,
+							`not ready after ${waitedMs} ms: origin not allowed, wrong loader URL, or no height`,
+							'err'
+						);
+						setState(ui, 'timed-out');
+					});
+					instance.on('refresh-requested', () => logTo(ui, 'embed asked for a token refresh'));
+					instance.on('credential-resolved', (e) =>
+						logTo(
+							ui,
+							`credential ${e.step} resolved in ${e.durationMs} ms (${e.hasValue ? 'value' : 'empty'})`,
+							'ok'
+						)
+					);
+					instance.on('credential-error', (e) =>
+						logTo(ui, `credential ${e.step} failed: ${e.error?.message ?? e.error}`, 'err')
+					);
+					instance.on('message', ({ type }) => logTo(ui, `message ${type}`));
+					instance.on('destroyed', ({ reason }) => {
+						logTo(ui, `destroyed (${reason})`);
+						setState(ui, 'destroyed');
+						ui.reload.disabled = ui.destroy.disabled = true;
+						live.delete(instance.id);
+					});
+					ui.reload.disabled = ui.destroy.disabled = false;
+					ui.reload.onclick = () => {
+						setState(ui, 'mounted');
+						ui.meta('ready').textContent = '';
+						instance.reload().catch((err) => logTo(ui, `${err.code}: ${err.message}`, 'err'));
+					};
+					ui.destroy.onclick = () => instance.destroy();
+				} catch (err) {
+					const text =
+						err instanceof HelpCenterError
+							? `${err.code}: ${err.message}${err.hint ? ` Hint: ${err.hint}` : ''}`
+							: String(err);
+					logTo(ui, text, 'err');
+					setState(ui, 'error');
+				}
+			}
+
+			async function renderAll() {
+				const entries = readRows().filter((e) => e.enabled);
+				const hc = getClient();
+				hc.destroyAll();
+				live.clear();
+				$('portals').replaceChildren();
+				if (!entries.length) {
+					$('portals').innerHTML = '<p class="empty">No enabled embeds.</p>';
+					return;
+				}
+				let shared;
+				try {
+					shared = sharedOptions();
+				} catch (err) {
+					$('summary').textContent = `User JSON is invalid: ${err.message}`;
+					return;
+				}
+
+				// Group by tenant + portal: one portal handle, several trees.
+				const groups = new Map();
+				for (const entry of entries) {
+					const key = `${entry.tenantSlug}\u0000${entry.portalId}`;
+					if (!groups.has(key)) groups.set(key, []);
+					groups.get(key).push(entry);
+				}
+
+				const jobs = [];
+				for (const group of groups.values()) {
+					const { tenantSlug, portalId } = group[0];
+					const section = document.createElement('section');
+					section.className = 'portal';
+					section.innerHTML = `
+						<header>
+							<strong>Portal</strong>
+							<span class="ids"></span>
+							<span class="badge count">0 live</span>
+							<button class="small danger" data-action="destroy-portal">Destroy portal</button>
+						</header>
+						<div class="trees"></div>`;
+					section.querySelector('.ids').textContent = `${tenantSlug} / ${portalId}`;
+					const trees = section.querySelector('.trees');
+					$('portals').appendChild(section);
+
+					let portal;
+					try {
+						portal = hc.portal({ tenantSlug, portalId, ...shared });
+					} catch (err) {
+						const ui = buildTreeCard(group[0]);
+						trees.appendChild(ui.card);
+						logTo(ui, `${err.code ?? 'Error'}: ${err.message}`, 'err');
+						setState(ui, 'error');
+						section.__portal = { instances: [] };
+						continue;
+					}
+					section.__portal = portal;
+					section.querySelector('[data-action=destroy-portal]').onclick = () => {
+						portal.destroyAll();
+						refreshSummary();
+					};
+					for (const entry of group) {
+						const ui = buildTreeCard(entry);
+						trees.appendChild(ui.card);
+						jobs.push(renderTree(portal, entry, ui));
+					}
+				}
+				await Promise.all(jobs);
+				refreshSummary();
+			}
+
+			$('render').onclick = renderAll;
+			$('destroyAll').onclick = () => {
+				client?.destroyAll();
+				refreshSummary();
+			};
+			setInterval(refreshSummary, 1000);
+		</script>
+	</body>
+</html>
