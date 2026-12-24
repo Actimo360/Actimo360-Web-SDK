@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Help Center – plain HTML example</title>
+		<style>
+			body {
+				font-family: system-ui, sans-serif;
+				margin: 0;
+				display: grid;
+				grid-template-columns: 280px 1fr;
+				min-height: 100vh;
+			}
+			aside {
+				padding: 1.5rem;
+				border-right: 1px solid #ddd;
+				display: flex;
+				flex-direction: column;
+				gap: 0.75rem;
+			}
+			main {
+				padding: 1.5rem;
+				display: flex;
+				flex-direction: column;
+			}
+			/* The iframe is height: 100%, so this element needs a definite height.
+			   A min-height alone leaves the iframe at its 150px default. */
+			#help-center {
+				height: calc(100vh - 3rem);
+				min-height: 400px;
+				border: 1px solid #ddd;
+				border-radius: 8px;
+				overflow: hidden;
+			}
+			label {
+				display: grid;
+				gap: 0.25rem;
+				font-size: 0.875rem;
+			}
+			input,
+			select,
+			button {
+				font: inherit;
+				padding: 0.4rem 0.5rem;
+			}
+			#status {
+				font-size: 0.875rem;
+				padding: 0.5rem;
+				border-radius: 4px;
+				background: #f3f3f3;
+			}
+			#status[data-state='ready'] {
+				background: #e3f7e3;
+			}
+			#status[data-state='error'],
+			#status[data-state='timed-out'] {
+				background: #fde3e3;
+			}
+			#log {
+				font:
+					12px/1.4 ui-monospace,
+					monospace;
+				white-space: pre-wrap;
+				max-height: 40vh;
+				overflow: auto;
+				margin: 0;
+			}
+		</style>
+	</head>
+	<body>
+		<aside>
+			<h1 style="font-size: 1.1rem; margin: 0">Help Center</h1>
+			<label>
+				Loader URL
+				<input id="loaderUrl" value="http://localhost:4174/sdk/loader.js" />
+			</label>
+			<label>Tenant <input id="tenantSlug" value="acme" /></label>
+			<label>Portal <input id="portalId" value="support" /></label>
+			<label>
+				Tree
+				<select id="treeId">
+					<option value="faq">faq</option>
+					<option value="guides">guides</option>
+					<option value="silent">silent (mock: never ready)</option>
+				</select>
+			</label>
+			<label>Filter tags (comma separated) <input id="filterTags" value="" /></label>
+			<label><input type="checkbox" id="signedIn" /> Signed-in user with a token</label>
+			<button id="render">Render</button>
+			<button id="reload" disabled>Reload</button>
+			<button id="destroy" disabled>Destroy</button>
+			<div id="status" data-state="idle">idle</div>
+			<pre id="log"></pre>
+		</aside>
+		<main>
+			<div id="help-center"></div>
+		</main>
+
+		<script type="module">
+			// In your own page import from the package instead:
+			//   import { createHelpCenter, HelpCenterError } from '@actimo360/web-sdk';
+			import { createHelpCenter, HelpCenterError } from '../../dist/index.js';
+
+			const $ = (id) => document.getElementById(id);
+			const log = (line) => {
+				$('log').textContent =
+					`${new Date().toLocaleTimeString()} ${line}\n${$('log').textContent}`;
+			};
+			const setStatus = (state, text) => {
+				$('status').dataset.state = state;
+				$('status').textContent = text;
+			};
+
+			let client = null;
+			let clientUrl = null;
+			let instance = null;
+
+			function getClient() {
+				const loaderUrl = $('loaderUrl').value.trim();
+				if (!client || clientUrl !== loaderUrl) {
+					client = createHelpCenter({ loaderUrl, debug: true });
+					clientUrl = loaderUrl;
+				}
+				return client;
+			}
+
+			async function render() {
+				const options = {
+					tenantSlug: $('tenantSlug').value,
+					portalId: $('portalId').value,
+					treeId: $('treeId').value,
+					mount: '#help-center',
+					onExisting: 'replace',
+					readyTimeoutMs: 5000
+				};
+				const tags = $('filterTags')
+					.value.split(',')
+					.map((t) => t.trim())
+					.filter(Boolean);
+				if (tags.length) options.filterTags = tags;
+				if ($('signedIn').checked) {
+					options.user = { id: 'demo-user' };
+					// Real pages return the current access token from their auth layer.
+					options.token = async () => 'demo-access-token';
+					options.onRefreshToken = async () => 'demo-refreshed-token';
+				}
+
+				setStatus('loading', 'rendering…');
+				try {
+					instance = await getClient().render(options);
+					$('reload').disabled = $('destroy').disabled = false;
+					log(`rendered ${instance.id}`);
+					setStatus('mounted', 'mounted, waiting for ready');
+
+					instance.on('ready', ({ readyAfterMs }) => {
+						setStatus('ready', `ready after ${readyAfterMs} ms`);
+						log('ready');
+					});
+					instance.on('timeout', ({ waitedMs }) => {
+						setStatus('timed-out', `not ready after ${waitedMs} ms`);
+						log('timeout');
+					});
+					instance.on('refresh-requested', () => log('embed asked for a token refresh'));
+					instance.on('credential-resolved', (e) =>
+						log(`credential ${e.step} resolved (hasValue=${e.hasValue})`)
+					);
+					instance.on('credential-error', (e) => log(`credential ${e.step} failed: ${e.error}`));
+					instance.on('destroyed', ({ reason }) => {
+						log(`destroyed (${reason})`);
+						$('reload').disabled = $('destroy').disabled = true;
+					});
+				} catch (err) {
+					if (err instanceof HelpCenterError) {
+						setStatus('error', `${err.code}: ${err.message}`);
+						log(`${err.code} – ${err.hint ?? err.message}`);
+					} else {
+						throw err;
+					}
+				}
+			}
+
+			$('render').addEventListener('click', render);
+			$('reload').addEventListener('click', async () => {
+				await instance?.reload();
+				setStatus('mounted', 'reloaded, waiting for ready');
+			});
+			$('destroy').addEventListener('click', () => {
+				instance?.destroy();
+				instance = null;
+				setStatus('idle', 'idle');
+			});
+		</script>
+	</body>
+</html>

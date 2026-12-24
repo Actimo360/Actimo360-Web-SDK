@@ -1,0 +1,44 @@
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<title>Mock embed</title>
+	</head>
+	<body>
+		<pre id="log"></pre>
+		<script>
+			// Mock of the embed page inside the iframe. The tree id in the path drives scenarios,
+			// because the loader URI-encodes path segments and the SDK copies query params verbatim:
+			//   tree "silent"   never post HC_EMBED_READY
+			//   tree "refresh"  ask the host for a token refresh after receiving context
+			const params = new URL(location.href).searchParams;
+			const instanceId = params.get('instanceId');
+			const tree = decodeURIComponent(location.pathname.split('/').pop() || '');
+			const scenario = { silent: tree === 'silent', refresh: tree === 'refresh' };
+			const state = { received: [], context: null, refresh: null };
+			window.__embed = state;
+			window.addEventListener('message', (event) => {
+				if (event.source !== window.parent) return;
+				const data = event.data || {};
+				if (data.instanceId !== instanceId) return;
+				state.received.push(data);
+				if (data.type === 'HC_SET_CONTEXT') {
+					state.context = data.payload;
+					document.getElementById('log').textContent = JSON.stringify(data.payload);
+					if (scenario.refresh) {
+						window.parent.postMessage(
+							{ type: 'HC_TOKEN_REFRESH_REQUEST', instanceId },
+							event.origin
+						);
+					}
+				}
+				if (data.type === 'HC_TOKEN_REFRESH_RESPONSE' || data.type === 'HC_TOKEN_REFRESH_FAILED') {
+					state.refresh = data;
+				}
+			});
+			if (!scenario.silent) {
+				window.parent.postMessage({ type: 'HC_EMBED_READY', instanceId }, '*');
+			}
+		</script>
+	</body>
+</html>
