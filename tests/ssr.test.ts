@@ -15,7 +15,13 @@ describe('SSR safety', () => {
 	it('exposes exactly the documented runtime exports', async () => {
 		const mod = await import('../src/index.js');
 		expect(Object.keys(mod).sort()).toEqual(
-			['HelpCenterError', 'createHelpCenter', 'isHelpCenterError', 'isHelpCenterSupported'].sort()
+			[
+				'HelpCenterError',
+				'createHelpCenter',
+				'initActimo360',
+				'isHelpCenterError',
+				'isHelpCenterSupported'
+			].sort()
 		);
 	});
 

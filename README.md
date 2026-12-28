@@ -10,6 +10,7 @@ and events.
 - Never logs credential values.
 
 Contents: [Install](#install) · [Quick start](#quick-start) · [Options](#options) ·
+[Fluent style](#fluent-style) ·
 [Several trees of one portal](#several-trees-of-one-portal) · [API](#api) · [Events](#events) ·
 [Errors](#errors) · [Authentication](#authentication) ·
 [Content Security Policy](#content-security-policy) · [Frameworks](#frameworks) ·
@@ -88,6 +89,52 @@ Every option is validated before the loader is called. A wrong type or an empty 
 string rejects with `INVALID_OPTIONS` naming the option. Arrays and objects are copied, so
 changing your own object after `render()` has no effect.
 
+## Fluent style
+
+The same render, written as a chain. Use whichever style you prefer; both produce the same
+`HelpCenterInstance`.
+
+```ts
+import { initActimo360 } from '@actimo360/web-sdk';
+
+const actimo = initActimo360({ loaderUrl: 'https://crm.example.com/sdk/loader.js' });
+
+const instance = await actimo
+  .getHelpCenter('acme', 'support', 'getting-started')
+  .withFilterTags('billing', 'enterprise')
+  .withTicketTags('vip', 'web-portal')
+  .withUser({ id: session.userId })
+  .withTokenAsync(() => auth.getAccessToken())
+  .withOnRefreshTokenAsync(() => auth.renewAccessToken())
+  .render('#help-center');
+```
+
+| Call                                          | `render()` option  | Called more than once |
+| --------------------------------------------- | ------------------ | --------------------- |
+| `getHelpCenter(tenantSlug, portalId, treeId)` | the three ids      | new builder each time |
+| `withFilterTags(...tags)`                     | `filterTags`       | adds tags             |
+| `withTicketTags(...tags)`                     | `categoryTags`     | adds tags             |
+| `withUser(user)`                              | `user`             | last wins             |
+| `withFormInitializers(values)`                | `formInitializers` | last wins             |
+| `withToken(string)`                           | `token`            | last wins             |
+| `withTokenAsync(fn)`                          | `token`            | last wins             |
+| `withRefreshToken(string)`                    | `refreshToken`     | last wins             |
+| `withRefreshTokenAsync(fn)`                   | `refreshToken`     | last wins             |
+| `withOnRefreshToken(fn)`                      | `onRefreshToken`   | last wins             |
+| `withOnRefreshTokenAsync(fn)`                 | `onRefreshToken`   | last wins             |
+| `render(mount, options?)`                     | `mount`            | renders again         |
+
+- `initActimo360(config)` returns the same client as `createHelpCenter(config)` and takes the
+  same options, so `actimo.portal()`, `actimo.instances` and `actimo.destroyAll()` work too.
+- `render()` takes `readyTimeoutMs`, `credentialTimeoutMs` and `onExisting` as a second
+  argument, for example `.render('#help-center', { onExisting: 'replace' })`.
+- Each `with…()` changes the builder and returns it, so optional steps work without
+  reassigning: `if (user) builder.withUser(user)`.
+- A wrong argument throws `INVALID_OPTIONS` at that call. `render()` itself always returns a
+  promise and rejects like `client.render()`.
+- `withToken()` sends the same value again after a reload. Use `withTokenAsync()` for tokens
+  that expire.
+
 ## Several trees of one portal
 
 A portal usually has more than one tree, and a page may show several of them at once. Every
@@ -151,6 +198,7 @@ stores the configuration and does nothing else until `load()` or `render()`.
 | `instances`                                    | Read-only array of live instances created by this client, oldest first.                                                                                                          |
 | `getInstances(filter?)`                        | Live instances matching every given field of `{ tenantSlug?, portalId?, treeId?, container? }`. No filter returns them all.                                                      |
 | `portal(options): HelpCenterPortal`            | A handle bound to one tenant and portal with shared defaults for its trees. See [Several trees of one portal](#several-trees-of-one-portal).                                     |
+| `getHelpCenter(tenantSlug, portalId, treeId)`  | Starts a chain for one tree. See [Fluent style](#fluent-style).                                                                                                                  |
 | `state`                                        | `'idle' \| 'loading' \| 'loaded' \| 'failed'`.                                                                                                                                   |
 | `destroyAll(): void`                           | Destroys every live instance and cancels renders still waiting for the loader or for a container.                                                                                |
 
@@ -185,11 +233,12 @@ accept every `render()` option except `treeId` and `mount`.
 
 ### Helpers
 
-| Export                             | Description                                                          |
-| ---------------------------------- | -------------------------------------------------------------------- |
-| `isHelpCenterSupported(): boolean` | `true` only in a browser with a DOM and `postMessage`. Never throws. |
-| `isHelpCenterError(value, code?)`  | Type guard, optionally narrowed to one code.                         |
-| `HelpCenterError`                  | The error class. See [Errors](#errors).                              |
+| Export                             | Description                                                                      |
+| ---------------------------------- | -------------------------------------------------------------------------------- |
+| `initActimo360(config)`            | Same as `createHelpCenter(config)`, named for the [fluent style](#fluent-style). |
+| `isHelpCenterSupported(): boolean` | `true` only in a browser with a DOM and `postMessage`. Never throws.             |
+| `isHelpCenterError(value, code?)`  | Type guard, optionally narrowed to one code.                                     |
+| `HelpCenterError`                  | The error class. See [Errors](#errors).                                          |
 
 ### Lifecycle
 
@@ -469,11 +518,12 @@ through Playwright. Node 20 or newer is supported for server-side import.
   error handling and a destroy button.
 - [examples/react](examples/react): Vite + React + TypeScript with a `useHelpCenter` hook, tree
   switching, signed-in mode and an event log.
+- [examples/fluent](examples/fluent): the fluent style on one HTML page.
 - [examples/multi-embed](examples/multi-embed): several embeds on one page, grouped by portal
   through `client.portal()`, each with its own state, events, reload and destroy. Works against
   the mock CRM or a real one.
 
-Both run against the repository's mock CRM so you can try them without credentials:
+They run against the repository's mock CRM so you can try them without credentials:
 
 ```sh
 npm install && npm run build
@@ -504,6 +554,9 @@ The end-to-end suite serves the host page and a mock CRM (loader, embed page, be
 from two different ports, so origin checks on both sides of the postMessage handshake are real.
 The mock loader in `e2e/fixtures/mock-loader.js` reproduces only behaviour verified in
 [docs/RESEARCH.md](docs/RESEARCH.md); it is not the CRM's loader.
+
+New to the code? Start with the [project guide](docs/PROJECT_GUIDE.md): folders, how the SDK works, and
+how the payload travels in real use and in the tests.
 
 Design and research: [docs/DESIGN.md](docs/DESIGN.md), [docs/RESEARCH.md](docs/RESEARCH.md).
 

@@ -125,7 +125,7 @@ Out-of-band reporting
 ## Repository layout
 
 ```
-src/                  index.ts (entry), client, instance, loader, credentials, options, emitter, env, errors, types
+src/                  index.ts (entry), client, portal, builder (fluent API), instance, loader, credentials, options, emitter, env, errors, types
 tests/                vitest; node env by default, `// @vitest-environment jsdom` per DOM test; helpers/fake-loader.ts mimics only verified loader behaviour
 e2e/                  Playwright specs; server.mjs serves host (4173) and mock CRM (4174); fixtures/ hold the mock loader and embed page
 scripts/              smoke-node.mjs (dist import without a DOM), integration-apps.sh (tarball into fresh Vite and Next.js)

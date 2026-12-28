@@ -14,6 +14,7 @@ const cjs = require('../dist/index.cjs');
 const expected = [
 	'HelpCenterError',
 	'createHelpCenter',
+	'initActimo360',
 	'isHelpCenterError',
 	'isHelpCenterSupported'
 ];
@@ -37,6 +38,14 @@ for (const mod of [esm, cjs]) {
 	assert.deepEqual(portal.instances, []);
 	await assert.rejects(
 		portal.render({ treeId: 'x', mount: '#x' }),
+		(e) => e.code === 'SSR_UNAVAILABLE'
+	);
+	await assert.rejects(
+		mod
+			.initActimo360({ loaderUrl: 'https://crm.example.test/loader.js' })
+			.getHelpCenter('t', 'p', 'x')
+			.withFilterTags('a')
+			.render('#x'),
 		(e) => e.code === 'SSR_UNAVAILABLE'
 	);
 	portal.destroyAll();

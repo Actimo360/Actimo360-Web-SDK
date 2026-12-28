@@ -30,14 +30,14 @@ function invalid(option: string, expectation: string, scope = 'render()'): HelpC
 	return new HelpCenterError('INVALID_OPTIONS', `${scope} option "${option}" ${expectation}.`);
 }
 
-function requireNonEmptyString(value: unknown, option: string, scope?: string): string {
+export function requireNonEmptyString(value: unknown, option: string, scope?: string): string {
 	if (typeof value !== 'string' || value.trim().length === 0) {
 		throw invalid(option, 'must be a non-empty string', scope);
 	}
 	return value;
 }
 
-function optionalStringArray(
+export function optionalStringArray(
 	value: unknown,
 	option: string,
 	scope?: string
@@ -49,7 +49,7 @@ function optionalStringArray(
 	return [...value];
 }
 
-function optionalObject(
+export function optionalObject(
 	value: unknown,
 	option: string,
 	scope?: string
@@ -59,7 +59,7 @@ function optionalObject(
 	return { ...value };
 }
 
-function optionalCredential(
+export function optionalCredential(
 	value: unknown,
 	option: string,
 	allowString: boolean,
@@ -227,7 +227,7 @@ export function resolvePortalOptions(options: PortalOptions): PortalOptions {
 	return out;
 }
 
-function asProvider(value: string | CredentialProvider): CredentialProvider {
+export function asProvider(value: string | CredentialProvider): CredentialProvider {
 	return typeof value === 'string' ? () => value : value;
 }
 
