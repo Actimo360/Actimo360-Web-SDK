@@ -296,6 +296,46 @@ test('renders several trees of one portal with shared defaults and separate stat
 		.toContainEqual(`${out.guides}:destroyed:destroyAll`);
 });
 
+test('renders through the fluent chain and delivers every value to the embed', async ({ page }) => {
+	const id = await page.evaluate(async (loaderUrl) => {
+		const instance = await window.sdk
+			.initActimo360({ loaderUrl })
+			.getHelpCenter('acme', 'support', 'refresh')
+			.withFilterTags('a')
+			.withFilterTags('b')
+			.withTicketTags('vip')
+			.withUser({ id: 7 })
+			.withFormInitializers({ account: 'x' })
+			.withTokenAsync(async () => 'access-1')
+			.withRefreshToken('refresh-1')
+			.withOnRefreshTokenAsync(async () => 'access-2')
+			.render('#help');
+		window.__instances[instance.id] = instance;
+		return instance.id;
+	}, LOADER_URL);
+	expect((await waitForReady(page, id)).ok).toBe(true);
+	await expect(page.locator('#help iframe')).toHaveAttribute(
+		'src',
+		/\/embed\/acme\/support\/refresh\?.*tags%5B%5D=a&tags%5B%5D=b.*visibility=authenticated/
+	);
+	const log = embedFrame(page, id).locator('#log');
+	await expect(log).toContainText('"token":"access-1"');
+	await expect(log).toContainText('"refreshToken":"refresh-1"');
+	await expect(log).toContainText('"user":{"id":7}');
+	await expect(log).toContainText('"categoryTags":["vip"]');
+	await expect(log).toContainText('"formInitializers":{"account":"x"}');
+	const frame = page.frames().find((f) => f.url().includes(id))!;
+	await expect
+		.poll(() => frame.evaluate(() => window.__embed?.refresh))
+		.toMatchObject({ type: 'HC_TOKEN_REFRESH_RESPONSE', payload: { token: 'access-2' } });
+});
+
+test('the fluent example page renders and becomes ready', async ({ page }) => {
+	await page.goto('/examples/fluent/index.html');
+	await expect(page.locator('#status')).toHaveText('ready');
+	await expect(page.locator('#help-center iframe')).toHaveAttribute('src', /tags%5B%5D=billing/);
+});
+
 test('rejects a second mount in the same container and replaces it on request', async ({
 	page
 }) => {

@@ -5,6 +5,7 @@ pre-validate locally, recover the instance id from the iframe `src`, keep `reloa
 string tokens, package name `@actimo360/web-sdk` with ESM and CJS output.
 2026-12-24: added the portal handle and instance filter (§2, §10 "Several trees of one portal")
 as an additive minor; no loader change was needed.
+2026-12-24: added the fluent style (`initActimo360`, `HelpCenterBuilder`, §2), also additive.
 
 This design is built only on the facts in [RESEARCH.md](RESEARCH.md). Where the SDK adds
 behaviour on top of the loader it is labelled **SDK layer**. Where the loader makes something
@@ -94,6 +95,24 @@ are unaffected, and `portal.instances` is derived by filtering the client's live
 A tree that passes a different `tenantSlug` or `portalId` rejects with `INVALID_OPTIONS`. Shared
 credential functions are wrapped once per tree (§7), so each call is timed and reported on the
 tree that made it.
+
+### `initActimo360(config)` and `HelpCenterBuilder` (SDK layer)
+
+A fluent form of `render()`, following the owner's whiteboard sketch: every method returns the
+builder and a final `render()` ends the chain.
+
+- `initActimo360()` is `createHelpCenter()` under another name. It returns the same client.
+- `client.getHelpCenter(tenantSlug, portalId, treeId)` returns a new builder. Its `with…()`
+  methods fill in `RenderOptions`; `render(mount, options?)` passes them to `client.render()`.
+  There is no second rendering path, so lifecycle, events and errors are identical.
+- Names are camelCase versions of the sketch. `withTicketTags` sets the loader's `categoryTags`
+  (RESEARCH Q10: attached to tickets). `withFormInitializers` is not in the sketch; it is there
+  so every loader option is reachable from the chain.
+- The builder is mutable. An immutable one would silently drop a token when a caller wrote
+  `builder.withToken(t)` without using the result. Every `getHelpCenter()` call starts fresh.
+- Tag methods accumulate; everything else is last-call-wins, including between a method and
+  its `Async` pair, because both set one option.
+- String credentials are stored as functions, so logging a builder shows no value.
 
 ### `isHelpCenterSupported(): boolean`
 

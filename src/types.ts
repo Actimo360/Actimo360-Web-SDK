@@ -74,6 +74,12 @@ export interface InstanceFilter {
 	container?: Element;
 }
 
+/** Second argument of the builder's `render()`: how to render, as opposed to what. */
+export type BuilderRenderOptions = Pick<
+	RenderOptions,
+	'readyTimeoutMs' | 'credentialTimeoutMs' | 'onExisting'
+>;
+
 export type ClientState = 'idle' | 'loading' | 'loaded' | 'failed';
 export type InstanceState = 'mounted' | 'ready' | 'timed-out' | 'destroyed';
 
@@ -136,6 +142,12 @@ export interface HelpCenterClient {
 	 * and copies the options and touches nothing else.
 	 */
 	portal(options: PortalOptions): HelpCenterPortal;
+	/**
+	 * Starts a chain for one tree: `getHelpCenter(…).withUser(…).render('#help')`. Each call
+	 * returns a new, independent builder. Safe at module scope and on the server. Throws
+	 * `INVALID_OPTIONS` for an empty id.
+	 */
+	getHelpCenter(tenantSlug: string, portalId: string, treeId: string): HelpCenterBuilder;
 	/** Destroys every live instance and cancels renders still waiting for the loader. */
 	destroyAll(): void;
 }
@@ -161,6 +173,42 @@ export interface HelpCenterPortal {
 	getInstance(treeId: string): HelpCenterInstance | undefined;
 	/** Destroys this portal's live instances (reason `destroyAll`) and cancels its pending renders. */
 	destroyAll(): void;
+}
+
+/**
+ * Fluent form of `client.render()`. Every `with…()` changes this builder and returns it, so
+ * calls chain in any order. A wrong argument throws `INVALID_OPTIONS` at the call that made the
+ * mistake. Nothing touches the page until `render()`.
+ */
+export interface HelpCenterBuilder {
+	/** Shows only tree nodes with these tags. Repeated calls add tags. Sets `filterTags`. */
+	withFilterTags(...tags: string[]): this;
+	/** Tags for tickets created from the Help Center. Repeated calls add tags. Sets `categoryTags`. */
+	withTicketTags(...tags: string[]): this;
+	/** Switches the embed to the authenticated view. The last call wins. */
+	withUser(user: HelpCenterUser): this;
+	/** Prefill values for embedded forms. The last call wins. */
+	withFormInitializers(values: Record<string, unknown>): this;
+	/**
+	 * A fixed access token. The same value is sent again after a reload; prefer
+	 * `withTokenAsync()` when tokens expire. Whichever of the two is called last wins.
+	 */
+	withToken(token: string): this;
+	/** Called each time the embed reports ready, so it can return the current access token. */
+	withTokenAsync(provider: CredentialProvider): this;
+	/** A fixed refresh token. The last of this and `withRefreshTokenAsync()` wins. */
+	withRefreshToken(refreshToken: string): this;
+	/** Called each time the embed reports ready to get the refresh token. */
+	withRefreshTokenAsync(provider: CredentialProvider): this;
+	/** Called when the embed asks for a new access token. Returns it synchronously. */
+	withOnRefreshToken(handler: () => string | null | undefined): this;
+	/** Called when the embed asks for a new access token. May return a promise. */
+	withOnRefreshTokenAsync(handler: CredentialProvider): this;
+	/**
+	 * Ends the chain. Same behaviour and errors as `client.render()`. The builder can render
+	 * again; later changes to it do not affect instances already rendered.
+	 */
+	render(mount: string | Element, options?: BuilderRenderOptions): Promise<HelpCenterInstance>;
 }
 
 export type { HelpCenterErrorCode };

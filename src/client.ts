@@ -1,4 +1,5 @@
 import { DEFAULTS, INSTANCE_ID_PARAM, LOG_PREFIX } from './constants.js';
+import { HelpCenterBuilderImpl } from './builder.js';
 import { wrapCredential } from './credentials.js';
 import { Emitter } from './emitter.js';
 import {
@@ -20,6 +21,7 @@ import {
 import { HelpCenterPortalImpl } from './portal.js';
 import type {
 	ClientState,
+	HelpCenterBuilder,
 	HelpCenterClient,
 	HelpCenterConfig,
 	HelpCenterInstance,
@@ -34,12 +36,25 @@ import type {
  * it stores configuration and touches nothing else until `load()` or `render()`.
  */
 export function createHelpCenter(config: HelpCenterConfig): HelpCenterClient {
+	return createClient(config, 'createHelpCenter()');
+}
+
+/**
+ * Starting point of the fluent style:
+ * `initActimo360({ loaderUrl }).getHelpCenter(tenantSlug, portalId, treeId)…render('#help')`.
+ * Returns the same client as `createHelpCenter()`, so both styles can be mixed.
+ */
+export function initActimo360(config: HelpCenterConfig): HelpCenterClient {
+	return createClient(config, 'initActimo360()');
+}
+
+function createClient(config: HelpCenterConfig, scope: string): HelpCenterClient {
 	if (
 		!isPlainObject(config) ||
 		typeof config.loaderUrl !== 'string' ||
 		config.loaderUrl.length === 0
 	) {
-		throw new HelpCenterError('INVALID_CONFIG', 'createHelpCenter() needs a loaderUrl string.', {
+		throw new HelpCenterError('INVALID_CONFIG', `${scope} needs a loaderUrl string.`, {
 			hint: 'Pass the absolute URL of the CRM loader script, for example from an environment variable.'
 		});
 	}
@@ -119,6 +134,15 @@ class HelpCenterClientImpl implements HelpCenterClient {
 				}
 			},
 			resolvePortalOptions(options)
+		);
+	}
+
+	getHelpCenter(tenantSlug: string, portalId: string, treeId: string): HelpCenterBuilder {
+		return new HelpCenterBuilderImpl(
+			(options) => this.render(options),
+			tenantSlug,
+			portalId,
+			treeId
 		);
 	}
 

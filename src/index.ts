@@ -7,15 +7,17 @@
  * @packageDocumentation
  */
 
-export { createHelpCenter } from './client.js';
+export { createHelpCenter, initActimo360 } from './client.js';
 export { isHelpCenterSupported } from './env.js';
 export { HelpCenterError, isHelpCenterError } from './errors.js';
 export type { HelpCenterErrorCode, HelpCenterErrorOptions } from './errors.js';
 export type {
+	BuilderRenderOptions,
 	ClientState,
 	CredentialProvider,
 	CredentialStep,
 	DestroyReason,
+	HelpCenterBuilder,
 	HelpCenterClient,
 	HelpCenterConfig,
 	HelpCenterInstance,

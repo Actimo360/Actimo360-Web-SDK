@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Help Center: fluent style example</title>
+		<style>
+			body {
+				margin: 0;
+				padding: 1.5rem;
+				font-family: system-ui, sans-serif;
+			}
+			/* The iframe is height: 100%, so the mount needs a definite height. */
+			#help-center {
+				height: 600px;
+				border: 1px solid #ddd;
+			}
+		</style>
+	</head>
+	<body>
+		<p>Status: <b id="status">loading</b></p>
+		<div id="help-center"></div>
+
+		<script type="module">
+			// In your own page: import { ... } from '@actimo360/web-sdk';
+			import { initActimo360, isHelpCenterError } from '../../dist/index.js';
+
+			const status = document.getElementById('status');
+			const actimo = initActimo360({ loaderUrl: 'http://localhost:4174/sdk/loader.js' });
+
+			try {
+				const instance = await actimo
+					.getHelpCenter('acme', 'support', 'faq')
+					.withFilterTags('billing', 'enterprise')
+					.withTicketTags('vip', 'web-portal')
+					.withUser({ id: 'demo-user' })
+					// A real page returns the current token from its own auth layer.
+					.withTokenAsync(async () => 'demo-access-token')
+					.withOnRefreshTokenAsync(async () => 'demo-refreshed-token')
+					.render('#help-center');
+
+				await instance.waitForReady();
+				status.textContent = 'ready';
+			} catch (err) {
+				status.textContent = isHelpCenterError(err) ? `${err.code}: ${err.message}` : String(err);
+			}
+		</script>
+	</body>
+</html>
