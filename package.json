@@ -2,7 +2,7 @@
   "name": "@actimo360/web-sdk",
   "version": "1.0.0",
   "description": "TypeScript SDK for embedding the Actimo360 Help Center in a web page.",
-  "license": "GPL-3.0-only",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Actimo360/Actimo360-Web-SDK.git"
@@ -43,12 +43,7 @@
     },
     "./package.json": "./package.json"
   },
-  "files": [
-    "dist",
-    "LICENSE",
-    "README.md",
-    "CHANGELOG.md"
-  ],
+  "files": ["dist", "LICENSE", "README.md", "CHANGELOG.md"],
   "engines": {
     "node": ">=20"
   },
