@@ -43,7 +43,12 @@
     },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "LICENSE", "README.md", "CHANGELOG.md"],
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
   "engines": {
     "node": ">=20"
   },
@@ -60,8 +65,6 @@
     "format:check": "prettier --check .",
     "check:package": "npm run build && publint --strict && attw --pack . && node scripts/smoke-node.mjs",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test && npm run check:package",
-    "version": "changeset version",
-    "release": "npm run check && changeset publish",
     "test:e2e": "npm run build && playwright test",
     "test:integration": "bash scripts/integration-apps.sh"
   },
@@ -71,8 +74,6 @@
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
-    "@semantic-release/changelog": "^8.0.0",
-    "@semantic-release/git": "^12.0.0",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
