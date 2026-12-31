@@ -43,12 +43,7 @@
     },
     "./package.json": "./package.json"
   },
-  "files": [
-    "dist",
-    "LICENSE",
-    "README.md",
-    "CHANGELOG.md"
-  ],
+  "files": ["dist", "LICENSE", "README.md", "CHANGELOG.md"],
   "engines": {
     "node": ">=20"
   },
