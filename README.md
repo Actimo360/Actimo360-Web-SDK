@@ -1,21 +1,22 @@
 # @actimo360/web-sdk
 
-Typed SDK for embedding the Actimo360 Help Center in any web page. It loads the CRM's embed
-loader for you, validates options, and turns the loader's silent failures into typed errors
-and events.
+Shows the Actimo360 Help Center inside any web page. The Kotlin (Android) and Swift (iOS) SDKs
+use the same function names and follow the same rules.
 
 - Zero runtime dependencies. ESM and CommonJS builds with full TypeScript types.
-- Safe to import in server-rendered code. Nothing touches the DOM until `render()`.
-- Loads the loader script once per page, retries failed loads, cleans up on `destroy()`.
-- Never logs credential values.
+- No script tag to add. The SDK creates the iframe and talks to the Help Center page itself.
+- Change the user, the tokens and the tags at any time, also while it is on the screen.
+- Safe to import in server-rendered code. Nothing touches the page until it is shown.
+- Never logs a token.
 
-Contents: [Install](#install) · [Quick start](#quick-start) · [Options](#options) ·
-[Fluent style](#fluent-style) ·
-[Several trees of one portal](#several-trees-of-one-portal) · [API](#api) · [Events](#events) ·
-[Errors](#errors) · [Authentication](#authentication) ·
-[Content Security Policy](#content-security-policy) · [Frameworks](#frameworks) ·
-[Troubleshooting](#troubleshooting) · [Browser support](#browser-support) ·
-[Examples](#examples) · [Development](#development)
+Contents: [Install](#install) · [Usage](#usage) · [Functions](#functions) ·
+[The server](#the-server) · [The user and tokens](#the-user-and-tokens) ·
+[The two kinds of tags](#the-two-kinds-of-tags) ·
+[More than one Help Center](#more-than-one-help-center) ·
+[Changing things while it is on the screen](#changing-things-while-it-is-on-the-screen) ·
+[Events and errors](#events-and-errors) · [Frameworks](#frameworks) ·
+[Content Security Policy](#content-security-policy) · [Troubleshooting](#troubleshooting) ·
+[Example app](#example-app) · [Development](#development)
 
 ## Install
 
@@ -23,354 +24,358 @@ Contents: [Install](#install) · [Quick start](#quick-start) · [Options](#optio
 npm install @actimo360/web-sdk
 ```
 
-You also need the URL of your CRM's loader script. Get it from your Actimo360 administrator
-and keep it in configuration, for example an environment variable. The SDK never hardcodes it.
+Get three ids from your Actimo360 administrator: `tenantSlug`, `portalId` and `treeId`. Your
+website must also be in the portal's list of allowed websites. No server address is needed.
 
-## Quick start
+### Without a build step (CDN)
 
-```ts
-import { createHelpCenter } from '@actimo360/web-sdk';
+Every published version is also on the npm CDNs. Replace `VERSION` with the exact version you
+want, for example the newest one on the npm page. An address without a version changes under
+you on every release.
 
-const helpCenter = createHelpCenter({
-  loaderUrl: 'https://crm.example.com/sdk/loader.js'
-});
-
-const instance = await helpCenter.render({
-  tenantSlug: 'acme',
-  portalId: 'support',
-  treeId: 'getting-started',
-  mount: '#help-center'
-});
-
-await instance.waitForReady();
-```
+A plain script tag defines one global, `Actimo360SDK`, with the same exports as the package:
 
 ```html
-<!-- The iframe fills its container, so give the container a height. -->
-<div id="help-center" style="height: 600px"></div>
+<div id="help-center-portal"></div>
+<script src="https://cdn.jsdelivr.net/npm/@actimo360/web-sdk@VERSION/dist/index.iife.js"></script>
+<script>
+  const { Actimo360 } = Actimo360SDK;
+
+  new Actimo360()
+    .helpCenter({ tenantSlug: 'your-company', portalId: 'your-portal-id', treeId: 'your-tree-id' })
+    .mount('#help-center-portal')
+    .render();
+</script>
 ```
 
-## Options
+Or import the ES module, which defines no global:
 
-### `createHelpCenter(config)`
-
-| Option                         | Type                   | Default | Description                                                                                   |
-| ------------------------------ | ---------------------- | ------- | --------------------------------------------------------------------------------------------- |
-| `loaderUrl`                    | `string`               | none    | Absolute `http(s)` URL of the loader. Its origin becomes the CRM origin. Required.            |
-| `loader.timeoutMs`             | `number`               | `10000` | Give up on a script load attempt after this long.                                             |
-| `loader.retries`               | `number`               | `2`     | Extra attempts after a failed or timed-out load.                                              |
-| `loader.retryDelayMs`          | `number`               | `500`   | Delay before the first retry. Doubles each attempt.                                           |
-| `loader.nonce`                 | `string`               | none    | CSP nonce written to the injected `<script>` tag.                                             |
-| `defaults.readyTimeoutMs`      | `number`               | `15000` | Default `readyTimeoutMs` for every `render()`.                                                |
-| `defaults.credentialTimeoutMs` | `number`               | `10000` | Default `credentialTimeoutMs` for every `render()`.                                           |
-| `defaults.onExisting`          | `'throw' \| 'replace'` | `throw` | Default `onExisting` for every `render()`.                                                    |
-| `debug`                        | `boolean`              | `false` | Log lifecycle lines with `console.debug`, prefixed `[Actimo360]`. Never includes credentials. |
-
-### `render(options)`
-
-| Option                | Type                      | Required | Description                                                                                     |
-| --------------------- | ------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
-| `tenantSlug`          | `string`                  | yes      | Tenant identifier. Becomes a path segment of the embed URL.                                     |
-| `portalId`            | `string`                  | yes      | Portal identifier.                                                                              |
-| `treeId`              | `string`                  | yes      | Tree (content root) to show.                                                                    |
-| `mount`               | `string \| Element`       | yes      | CSS selector or element. The SDK resolves selectors and passes the element to the loader.       |
-| `filterTags`          | `string[]`                | no       | Sent as `tags[]` query parameters and in the context handshake.                                 |
-| `categoryTags`        | `string[]`                | no       | Sent in the context handshake only.                                                             |
-| `user`                | `object`                  | no       | Presence switches the embed to the authenticated view. Sent in the context handshake.           |
-| `formInitializers`    | `Record<string, unknown>` | no       | Prefill values for embedded forms. Sent in the context handshake.                               |
-| `token`               | `string \| () => string`  | no       | Access token, or a sync or async function returning one. See [Authentication](#authentication). |
-| `refreshToken`        | `string \| () => string`  | no       | Refresh token value handed to the embed alongside the access token.                             |
-| `onRefreshToken`      | `() => string`            | no       | Called when the embed asks for a new access token. May be async.                                |
-| `readyTimeoutMs`      | `number`                  | no       | Emit `timeout` if no ready signal arrives in time. Default `15000`.                             |
-| `credentialTimeoutMs` | `number`                  | no       | Reject a credential function that has not settled in time. Default `10000`.                     |
-| `onExisting`          | `'throw' \| 'replace'`    | no       | What to do if this client already has an instance in the container. Default `'throw'`.          |
-
-Every option is validated before the loader is called. A wrong type or an empty required
-string rejects with `INVALID_OPTIONS` naming the option. Arrays and objects are copied, so
-changing your own object after `render()` has no effect.
-
-## Fluent style
-
-The same render, written as a chain. Use whichever style you prefer; both produce the same
-`HelpCenterInstance`.
-
-```ts
-import { initActimo360 } from '@actimo360/web-sdk';
-
-const actimo = initActimo360({ loaderUrl: 'https://crm.example.com/sdk/loader.js' });
-
-const instance = await actimo
-  .getHelpCenter('acme', 'support', 'getting-started')
-  .withFilterTags('billing', 'enterprise')
-  .withTicketTags('vip', 'web-portal')
-  .withUser({ id: session.userId })
-  .withTokenAsync(() => auth.getAccessToken())
-  .withOnRefreshTokenAsync(() => auth.renewAccessToken())
-  .render('#help-center');
+```html
+<script type="module">
+  import { Actimo360 } from 'https://cdn.jsdelivr.net/npm/@actimo360/web-sdk@VERSION/dist/index.js';
+</script>
 ```
 
-| Call                                          | `render()` option  | Called more than once |
-| --------------------------------------------- | ------------------ | --------------------- |
-| `getHelpCenter(tenantSlug, portalId, treeId)` | the three ids      | new builder each time |
-| `withFilterTags(...tags)`                     | `filterTags`       | adds tags             |
-| `withTicketTags(...tags)`                     | `categoryTags`     | adds tags             |
-| `withUser(user)`                              | `user`             | last wins             |
-| `withFormInitializers(values)`                | `formInitializers` | last wins             |
-| `withToken(string)`                           | `token`            | last wins             |
-| `withTokenAsync(fn)`                          | `token`            | last wins             |
-| `withRefreshToken(string)`                    | `refreshToken`     | last wins             |
-| `withRefreshTokenAsync(fn)`                   | `refreshToken`     | last wins             |
-| `withOnRefreshToken(fn)`                      | `onRefreshToken`   | last wins             |
-| `withOnRefreshTokenAsync(fn)`                 | `onRefreshToken`   | last wins             |
-| `render(mount, options?)`                     | `mount`            | renders again         |
+`unpkg.com/@actimo360/web-sdk@VERSION/dist/index.iife.js` serves the same file. You can also
+copy `dist/index.iife.js` to your own server. If your page has a Content Security Policy, its
+`script-src` must allow the address the file comes from.
 
-- `initActimo360(config)` returns the same client as `createHelpCenter(config)` and takes the
-  same options, so `actimo.portal()`, `actimo.instances` and `actimo.destroyAll()` work too.
-- `render()` takes `readyTimeoutMs`, `credentialTimeoutMs` and `onExisting` as a second
-  argument, for example `.render('#help-center', { onExisting: 'replace' })`.
-- Each `with…()` changes the builder and returns it, so optional steps work without
-  reassigning: `if (user) builder.withUser(user)`.
-- A wrong argument throws `INVALID_OPTIONS` at that call. `render()` itself always returns a
-  promise and rejects like `client.render()`.
-- `withToken()` sends the same value again after a reload. Use `withTokenAsync()` for tokens
-  that expire.
+## Usage
 
-## Several trees of one portal
+### Create the Help Center
 
-A portal usually has more than one tree, and a page may show several of them at once. Every
-`render()` is its own loader instance: its own iframe, instance id, ready timer, events and
-credential calls. What happens in one tree never changes another. `client.portal()` binds the
-tenant and portal once so each tree only names itself and its container.
+Do this once, in its own file. Your app gives the three ids. The SDK knows the Actimo360
+servers itself (see [The server](#the-server)).
 
 ```ts
-const support = helpCenter.portal({
-  tenantSlug: 'acme',
-  portalId: 'support',
-  // Shared by every tree of this portal. Any tree may override a value.
-  user: { id: session.userId },
-  token: () => auth.getAccessToken(),
-  readyTimeoutMs: 20000
+// help-center.ts
+import { Actimo360 } from '@actimo360/web-sdk';
+
+const actimo360 = new Actimo360();
+
+export const helpCenter = actimo360.helpCenter({
+  tenantSlug: 'your-company',
+  portalId: 'your-portal-id',
+  treeId: 'your-tree-id'
 });
-
-const [faq, guides] = await Promise.all([
-  support.render({ treeId: 'faq', mount: '#faq' }),
-  support.render({ treeId: 'guides', mount: '#guides', filterTags: ['enterprise'] })
-]);
-
-faq.on('ready', () => analytics.track('faq_ready')); // fires for faq only
-await guides.waitForReady(); // waits for guides only
-
-support.getInstance('faq')?.reload(); // act on one tree without keeping your own map
-support.destroyAll(); // tears down this portal's trees, nothing else
 ```
 
-Rules:
+To use a different server for each build, see [The server](#the-server).
 
-- `tenantSlug` and `portalId` are fixed for the portal. A tree that passes a different value
-  rejects with `INVALID_OPTIONS`; create another portal instead.
-- Portal values are defaults. A tree's own option replaces the portal's for that key; arrays
-  and objects are replaced, not merged. Values are copied at `portal()` time.
-- A shared credential function is called once per tree, each time that tree reports ready,
-  and each call is timed and reported on the tree that made it.
-- `portal.instances` lists every live instance of that tenant and portal, including ones
-  rendered with `client.render()` directly. `client.instances` and `client.destroyAll()` keep
-  covering everything.
-- Each tree needs its own container. Two trees in one container are still `ALREADY_MOUNTED`.
-- `client.portal()` is safe at module scope and on the server. It validates and copies the
-  options and touches nothing else.
+### Show it on the page
 
-To find instances without a portal handle, use `client.getInstances({ treeId })`, which also
-accepts `tenantSlug`, `portalId` and `container`.
+Give it a place with a height. The Help Center fills it.
 
-## API
-
-### `createHelpCenter(config): HelpCenterClient`
-
-Creates a client bound to one loader URL. Safe to call at module scope and on the server. It
-stores the configuration and does nothing else until `load()` or `render()`.
-
-### `HelpCenterClient`
-
-| Member                                         | Description                                                                                                                                                                      |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `load(): Promise<void>`                        | Injects the loader script, or attaches to one already on the page. Concurrent calls share one promise. After a failure the next call starts over. `render()` calls this for you. |
-| `render(options): Promise<HelpCenterInstance>` | Validates options, loads the loader if needed, renders one tree. Resolves once the iframe is in the DOM, before the embed is ready.                                              |
-| `instances`                                    | Read-only array of live instances created by this client, oldest first.                                                                                                          |
-| `getInstances(filter?)`                        | Live instances matching every given field of `{ tenantSlug?, portalId?, treeId?, container? }`. No filter returns them all.                                                      |
-| `portal(options): HelpCenterPortal`            | A handle bound to one tenant and portal with shared defaults for its trees. See [Several trees of one portal](#several-trees-of-one-portal).                                     |
-| `getHelpCenter(tenantSlug, portalId, treeId)`  | Starts a chain for one tree. See [Fluent style](#fluent-style).                                                                                                                  |
-| `state`                                        | `'idle' \| 'loading' \| 'loaded' \| 'failed'`.                                                                                                                                   |
-| `destroyAll(): void`                           | Destroys every live instance and cancels renders still waiting for the loader or for a container.                                                                                |
-
-### `HelpCenterInstance`
-
-| Member                             | Description                                                                                                                             |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                               | The loader's instance id.                                                                                                               |
-| `iframe`                           | The `<iframe>` element the loader appended.                                                                                             |
-| `container`                        | The resolved mount element.                                                                                                             |
-| `options`                          | Frozen copy of the render options.                                                                                                      |
-| `state`                            | `'mounted' \| 'ready' \| 'timed-out' \| 'destroyed'`.                                                                                   |
-| `on(event, handler): () => void`   | Subscribe. Returns an unsubscribe function.                                                                                             |
-| `once(event, handler): () => void` | Subscribe for one call.                                                                                                                 |
-| `waitForReady({ timeoutMs? })`     | Resolves with `{ readyAfterMs }` on ready. Rejects with `READY_TIMEOUT` or `INSTANCE_DESTROYED`. Resolves immediately if already ready. |
-| `reload(): Promise<void>`          | Reloads the iframe in place and re-arms the ready timer. Resolves once the reload is issued; chain `waitForReady()`.                    |
-| `destroy(): void`                  | Removes the iframe through the loader, clears timers and handlers, emits `destroyed`. Idempotent.                                       |
-
-### `HelpCenterPortal`
-
-Returned by `client.portal({ tenantSlug, portalId, ...sharedDefaults })`. The shared defaults
-accept every `render()` option except `treeId` and `mount`.
-
-| Member                   | Description                                                                                                                 |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `tenantSlug`, `portalId` | The ids this portal is bound to.                                                                                            |
-| `instances`              | Live instances of this tenant and portal, however they were rendered, oldest first.                                         |
-| `render(options)`        | Renders one tree. `options` is `treeId`, `mount` and any override of the shared defaults. Same errors as `client.render()`. |
-| `getInstances(treeId)`   | Live instances of one tree of this portal.                                                                                  |
-| `getInstance(treeId)`    | The oldest live instance of one tree, or `undefined`.                                                                       |
-| `destroyAll(): void`     | Destroys this portal's live instances (reason `destroyAll`) and cancels its pending renders. Other portals are untouched.   |
-
-### Helpers
-
-| Export                             | Description                                                                      |
-| ---------------------------------- | -------------------------------------------------------------------------------- |
-| `initActimo360(config)`            | Same as `createHelpCenter(config)`, named for the [fluent style](#fluent-style). |
-| `isHelpCenterSupported(): boolean` | `true` only in a browser with a DOM and `postMessage`. Never throws.             |
-| `isHelpCenterError(value, code?)`  | Type guard, optionally narrowed to one code.                                     |
-| `HelpCenterError`                  | The error class. See [Errors](#errors).                                          |
-
-### Lifecycle
-
+```html
+<div id="help-center-portal" style="height: 600px"></div>
 ```
-render()  ──▶ mounted ──HC_EMBED_READY──▶ ready
-                 │
-                 └──readyTimeoutMs──▶ timed-out ──HC_EMBED_READY──▶ ready
-destroy() from any state ──▶ destroyed
-```
-
-A late ready signal after a timeout still moves the instance to `ready`. Nothing is torn down
-automatically.
-
-## Events
-
-Subscribe with `instance.on(event, handler)`. Handlers run synchronously in subscription order.
-A handler that throws never affects the loader or other handlers; the error is reported with
-`console.error` so it is not lost.
-
-| Event                 | Payload                                              | When                                                                             |
-| --------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `ready`               | `{ readyAfterMs }`                                   | The embed reported ready. Also after a `reload()`.                               |
-| `timeout`             | `{ waitedMs }`                                       | No ready signal within `readyTimeoutMs`.                                         |
-| `refresh-requested`   | `{}`                                                 | The embed asked the host for a new access token.                                 |
-| `credential-resolved` | `{ step, durationMs, hasValue }`                     | A `token`, `refreshToken` or `onRefreshToken` call returned.                     |
-| `credential-error`    | `{ step, error, timedOut }`                          | A credential call threw or timed out.                                            |
-| `message`             | `{ type, data }`                                     | Any message from this instance's iframe, including types added by the CRM later. |
-| `destroyed`           | `{ reason: 'destroy' \| 'replace' \| 'destroyAll' }` | The instance was torn down.                                                      |
 
 ```ts
-const off = instance.on('timeout', ({ waitedMs }) => {
-  analytics.track('help_center_slow', { waitedMs });
+import { helpCenter } from './help-center';
+
+helpCenter.mount('#help-center-portal').render();
+```
+
+That is all a guest needs. Everything below is optional.
+
+### Say who the customer is
+
+`auth` is your app's own login code.
+
+```ts
+// after login
+helpCenter
+  .user({ externalId: 'customer-123', name: 'Alex', email: 'alex@example.com' })
+  .token(() => auth.getAccessToken())
+  .onRefreshToken(() => auth.refresh()); // called when the token stops working
+
+// after logout
+helpCenter.user(null).token(null).refreshToken(null).onRefreshToken(null);
+```
+
+### Add tags
+
+```ts
+helpCenter.addCategoryTags('vip', 'web-portal'); // added to the customer's new tickets
+helpCenter.addFilterTags('billing'); // show the billing topics
+```
+
+### Fill in ticket fields in advance
+
+The names are the field names of your own ticket form.
+
+```ts
+helpCenter.formInitializers({ orderId: 'ORD-1001' });
+```
+
+### Know when it opens or fails
+
+```ts
+helpCenter
+  .on('ready', () => console.log('Help Center opened'))
+  .on('error', (error) => console.error(error.code, error.message, error.hint));
+```
+
+### If it never opens
+
+The SDK sets no time limit for the page. A wrong id, the wrong `env` or a website that is not
+in the portal's list of allowed websites leaves the place empty: `ready` never fires and no
+error arrives, because a browser tells nobody why an iframe stayed empty. Your app decides how
+long to wait and what to show:
+
+```ts
+const timer = setTimeout(() => showFallback(), 15_000);
+
+helpCenter.on('ready', () => {
+  clearTimeout(timer);
+  hideFallback(); // the page is accepted whenever it opens, also after your limit
 });
-off(); // unsubscribe
 ```
 
-## Errors
-
-Every failure is a `HelpCenterError` with a stable `code`, a message, an optional `hint` with
-the next step, and `cause` when another error triggered it. Check `code`, not the message.
+### Hide it or remove it
 
 ```ts
-import { HelpCenterError, isHelpCenterError } from '@actimo360/web-sdk';
+helpCenter.unmount(); // hides it and remembers the settings
+helpCenter.render(); // shows it again
+
+helpCenter.destroy(); // removes it and forgets everything
+```
+
+### All in one chain
+
+Each function returns the same Help Center, so the calls can be chained. They can also be
+called alone, later, from another place.
+
+```ts
+const helpCenter = actimo360
+  .helpCenter({ tenantSlug, portalId, treeId })
+  .user({ email: 'alex@example.com' })
+  .token(() => auth.getAccessToken())
+  .onRefreshToken(() => auth.refresh())
+  .addCategoryTags('vip')
+  .mount('#help-center-portal')
+  .render();
+```
+
+For React and Next.js, see [Frameworks](#frameworks).
+
+## Functions
+
+`new Actimo360()` creates the SDK. `actimo360.helpCenter(ids)` gives a Help Center. All
+other functions are on the Help Center.
+
+| Function                  | What it does                                                    | If called again                        |
+| ------------------------- | --------------------------------------------------------------- | -------------------------------------- |
+| `helpCenter(ids)`         | Gives the Help Center for `tenantSlug`, `portalId` and `treeId` | The same ids give the same Help Center |
+| `user(details)`           | Says who the customer is. `null` means logged out               | Replaces the user                      |
+| `addCategoryTags(...)`    | Adds one or more tags to the tickets the customer creates       | Adds more; the same tag is kept once   |
+| `removeCategoryTags(...)` | Removes one or more of those tags                               | Does nothing if the tag is not there   |
+| `addFilterTags(...)`      | Adds one or more tags that choose which topics are shown        | Adds more; the same tag is kept once   |
+| `removeFilterTags(...)`   | Removes one or more of those tags                               | Does nothing if the tag is not there   |
+| `token(...)`              | The token: text, or a function that gets it. `null` removes it  | Replaces it                            |
+| `refreshToken(...)`       | The second token: text, or a function. `null` removes it        | Replaces it                            |
+| `onRefreshToken(...)`     | The function that gets a new token. `null` removes it           | Replaces it                            |
+| `formInitializers(...)`   | Fills in ticket fields in advance. `null` clears them           | Replaces them                          |
+| `mount(place)`            | Says where to show it: a CSS selector or an element             | Moves it                               |
+| `render()`                | Says "show it"                                                  | Does nothing if it is already shown    |
+| `unmount()`               | Takes it off the screen but remembers the settings              | Does nothing                           |
+| `destroy()`               | Takes it off the screen and forgets everything                  | Does nothing                           |
+| `on(event, listener)`     | Tells the app about `ready`, `error` or `destroy`               | Adds another listener                  |
+| `off(event, listener)`    | Removes a listener                                              | Does nothing                           |
+
+Every function except `destroy()` returns the Help Center. `helpCenter.state` is `'idle'`
+(not on the screen), `'loading'`, `'ready'` or `'destroyed'`.
+
+Four rules:
+
+- **The three ids are required.** Without them, `helpCenter()` throws a clear error.
+- **The same ids give the same Help Center.** Another file, or a page that opens twice,
+  continues with the existing one and its settings.
+- **A new user fully replaces the old one.** Nothing is combined, so one customer's email can
+  never end up next to another customer's phone number.
+- **`mount()` and `render()` can come in either order.** The Help Center appears once both
+  have been called.
+
+After `destroy()`, every function except `destroy()` and `off()` throws `INSTANCE_DESTROYED`.
+Ask `actimo360.helpCenter(ids)` for a new one.
+
+## The server
+
+Both Actimo360 servers are built into the SDK. Your app chooses one with `env` and never types
+an address:
+
+```ts
+new Actimo360(); // prod, the live server
+new Actimo360({ env: 'dev' }); // the test server
+```
+
+| Option  | Required | What it is for                                                        |
+| ------- | -------- | --------------------------------------------------------------------- |
+| `env`   | No       | `'prod'` (the default) is the live server, `'dev'` is the test server |
+| `debug` | No       | Logs what the SDK does to `console.debug`. Tokens are never logged    |
+
+| `env`  | Address                      |
+| ------ | ---------------------------- |
+| `prod` | `https://dash.actimo360.com` |
+| `dev`  | `https://d-dash.actbee.xyz`  |
+
+- `prod` is used when nothing is chosen, so nobody can release an app on the test server by
+  forgetting a setting.
+- Any other value throws `INVALID_CONFIG`.
+- The ids belong to one server. A `portalId` from `dev` does not exist on `prod`.
+- Your website must be in the portal's list of allowed websites on the server you choose.
+
+## The user and tokens
+
+```ts
+helpCenter
+  .user({ email, phone, name, externalId, metadata })
+  .token(() => auth.getAccessToken())
+  .onRefreshToken(() => auth.refresh());
+```
+
+| Field        | What it is                                 |
+| ------------ | ------------------------------------------ |
+| `email`      | Text                                       |
+| `phone`      | Text, in international form (`+8801...`)   |
+| `name`       | Text                                       |
+| `externalId` | The customer's id in your own system. Text |
+| `metadata`   | An object with anything extra              |
+
+- A token alone does nothing. The server only checks the customer when the user has an
+  `email`, `phone` or `externalId`.
+- Every value is checked when you call `user()`. A wrong type, such as a number for
+  `externalId`, throws `INVALID_OPTIONS` with the name of the field.
+- `token()` and `refreshToken()` take text or a function. A function may be async, and it is
+  asked again each time the SDK tells the page who the customer is.
+- **A token given as text belongs to the user it was given for.** When the user changes or
+  logs out, the SDK forgets it. Give the new token after the new user, or use a function.
+- If the user changes while the old user's token is still loading or being renewed, that token
+  is thrown away.
+- When the server says the token stopped working, the page asks for a new one and the SDK
+  calls `onRefreshToken`. If that function fails or returns nothing, the page is told that no token came, and you get
+  an `error` event.
+- **The SDK sets no time limit for a token function.** Until `token()` answers, the page shows
+  the visitor as a guest and receives no user or tags. Until `onRefreshToken` answers, the
+  page keeps waiting. A function that may hang needs its own limit: make it reject, or return
+  nothing, when it takes too long.
+
+When a `user` is given, topics for logged-in customers appear. This is not a protection:
+anyone can ask for that view, so those topics must not contain secrets.
+
+## The two kinds of tags
+
+Each kind has its own add and remove functions. Any place in the app can add or remove its own
+tags without knowing the others:
+
+```ts
+helpCenter.addCategoryTags('vip'); // vip
+helpCenter.addCategoryTags('web-portal', 'mobile'); // vip, web-portal, mobile
+helpCenter.removeCategoryTags('mobile'); // vip, web-portal
+```
+
+- **Category tags** are added to the tickets the customer creates.
+- **Filter tags** choose which topics are shown. They only work when **Filter nodes by tags**
+  is turned on in the tree's Layout settings. It is off by default.
+
+Changing the user does not change the tags. If a tag belongs to one customer, such as `vip`,
+remove it when the user changes.
+
+## More than one Help Center
+
+Different ids give separate Help Centers, so a page can show several trees at once:
+
+```ts
+const faq = actimo360
+  .helpCenter({ tenantSlug, portalId, treeId: faqTreeId })
+  .mount('#faq')
+  .render();
+const orders = actimo360
+  .helpCenter({ tenantSlug, portalId, treeId: ordersTreeId })
+  .mount('#orders')
+  .render();
+
+orders.addCategoryTags('from-orders'); // changes only that one
+```
+
+The same tree cannot be shown twice on one page: the same ids always give the same Help Center.
+
+Each Help Center has its own user, tags, tokens and place on the screen. Nothing given to one
+is sent to another.
+
+One thing is outside the SDK: the Help Center page remembers a **guest** who created a ticket,
+per portal, until the browser tab closes. Two Help Centers of the same portal in one tab
+therefore see the same guest.
+
+## Changing things while it is on the screen
+
+| Change                             | Does the page reload?                            |
+| ---------------------------------- | ------------------------------------------------ |
+| One user replaced by another       | No, sent as a message                            |
+| Tokens, category tags, form values | No, sent as a message                            |
+| Filter tags                        | **Yes**, they are part of the page's address     |
+| Guest logs in, or a user logs out  | **Yes**, this is part of the page's address      |
+| `mount()` with a new place         | **Yes**, the page is made again in the new place |
+
+A reload loses anything half-written, such as an unfinished ticket. Calls made together cause
+one message or one reload. Adding a tag that is already there causes none.
+
+## Events and errors
+
+```ts
+helpCenter
+  .on('ready', ({ readyAfterMs }) => hideSpinner())
+  .on('error', (error) => report(error.code, error.message, error.hint))
+  .on('destroy', () => forgetIt());
+```
+
+`ready` fires each time the page opens, also after a reload. `destroy` fires once, when
+`destroy()` is called; all listeners are removed afterwards. If nothing listens for `error`,
+failures are written to `console.error`.
+
+Mistakes in your code throw at once. Problems that happen later arrive as an `error` event.
+Both are a `HelpCenterError` with a `code`, a `message` and often a `hint`. Check the `code`;
+messages may change.
+
+| Code                 | How it arrives | When                                                                                  |
+| -------------------- | -------------- | ------------------------------------------------------------------------------------- |
+| `INVALID_CONFIG`     | Thrown         | A wrong option of `new Actimo360()`, such as an `env` that is not `'prod'` or `'dev'` |
+| `INVALID_OPTIONS`    | Thrown         | A missing id, or a wrong value given to any function                                  |
+| `MOUNT_NOT_FOUND`    | Thrown         | The selector matches no element. Call `render()` again when it exists                 |
+| `SSR_UNAVAILABLE`    | Thrown         | The Help Center was shown on a server, without a browser                              |
+| `INSTANCE_DESTROYED` | Thrown         | A function was called after `destroy()`                                               |
+| `CREDENTIAL_FAILED`  | `error` event  | A token function failed, or the token stopped working with no way to renew it         |
+
+```ts
+import { isHelpCenterError } from '@actimo360/web-sdk';
 
 try {
-  const instance = await helpCenter.render(options);
-  await instance.waitForReady();
-} catch (err) {
-  if (isHelpCenterError(err, 'READY_TIMEOUT')) showFallbackLink();
-  else if (err instanceof HelpCenterError) console.error(err.code, err.message, err.hint);
-  else throw err;
+  helpCenter.render();
+} catch (error) {
+  if (isHelpCenterError(error, 'MOUNT_NOT_FOUND')) retryLater();
+  else throw error;
 }
 ```
-
-| Code                  | Raised by                  | Meaning                                                                                                           |
-| --------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `SSR_UNAVAILABLE`     | `load`, `render`           | No `window` or `document`. Call from client-side code.                                                            |
-| `INVALID_CONFIG`      | `createHelpCenter`, `load` | `loaderUrl` missing, relative, or not `http(s)`.                                                                  |
-| `INVALID_OPTIONS`     | `render`                   | A render option has the wrong type or is empty. The message names it.                                             |
-| `MOUNT_NOT_FOUND`     | `render`                   | The mount selector matched nothing.                                                                               |
-| `ALREADY_MOUNTED`     | `render`                   | This client already has an instance in that container. Use `onExisting: 'replace'`.                               |
-| `LOADER_LOAD_FAILED`  | `load`, `render`           | The script tag fired `error` on every attempt. Usually a wrong URL or a CSP block.                                |
-| `LOADER_TIMEOUT`      | `load`, `render`           | The script never fired `load` within `loader.timeoutMs` on any attempt.                                           |
-| `LOADER_CONFLICT`     | `load`, `render`           | A loader tag from a different origin is already on the page.                                                      |
-| `LOADER_INCOMPATIBLE` | `load`, `render`           | The script ran but did not install the loader, or the loader did not tag the iframe as expected.                  |
-| `RENDER_FAILED`       | `render`                   | The loader threw or appended no iframe. The loader logs its reason to the console.                                |
-| `READY_TIMEOUT`       | `waitForReady`             | No ready signal in time. `render()` itself never rejects with this.                                               |
-| `INSTANCE_DESTROYED`  | `waitForReady`, `reload`   | The instance was destroyed first.                                                                                 |
-| `CREDENTIAL_TIMEOUT`  | credential calls           | A credential function did not settle within `credentialTimeoutMs`. Surfaces through the `credential-error` event. |
-
-`createHelpCenter()` throws synchronously only when `loaderUrl` is not a non-empty string.
-URL parsing happens in `load()`, so module-scope calls stay side-effect free on the server.
-
-## Authentication
-
-Public content needs no credentials. For signed-in users pass `user` and the credential
-options. The SDK forwards them to the loader, which sends them to the embed inside the
-iframe over `postMessage` restricted to the CRM origin.
-
-```ts
-const instance = await helpCenter.render({
-  tenantSlug: 'acme',
-  portalId: 'support',
-  treeId: 'billing',
-  mount: '#help-center',
-  user: { id: session.userId, email: session.email },
-  token: () => auth.getAccessToken(),
-  refreshToken: () => auth.getRefreshToken(),
-  onRefreshToken: () => auth.renewAccessToken()
-});
-```
-
-How the three credential options differ:
-
-- **`token`** is the access token. It is requested every time the embed reports ready,
-  including after `reload()`. A string is accepted and wrapped in a function for you.
-- **`refreshToken`** is a second credential value handed to the embed with the access token,
-  for embeds that renew on their own.
-- **`onRefreshToken`** is a callback the embed triggers when its access token is rejected. Return
-  a new access token. If it throws, the embed is told the renewal was rejected. If you do not
-  pass it, the embed is told no handler exists.
-
-Rules the SDK enforces:
-
-- Each credential call is given `credentialTimeoutMs`. A hung function is rejected with
-  `CREDENTIAL_TIMEOUT` so the handshake never stalls silently.
-- A credential function that throws does not break the embed. The loader records the problem
-  and proceeds without that value; you get a `credential-error` event.
-- `onRefreshToken` may be called more than once concurrently if the embed sends several
-  requests. Memoise an in-flight renewal in your own code if that matters.
-- Credential values never appear in SDK logs, events, or error messages. The `credential-error`
-  event carries your own thrown error unchanged, so keep secrets out of error messages too.
-- Passing `user` without a `token` requests the authenticated view with no credential. What the
-  embed does then is up to the CRM.
-- `onRefreshToken` should return a string. A resolved `null` or `undefined` is forwarded to the
-  embed as a successful response with no token; throw instead if renewal is impossible.
-
-## Content Security Policy
-
-The host page needs these directives, each allowing the CRM origin (the origin of `loaderUrl`):
-
-| Directive    | Why                                                                                         |
-| ------------ | ------------------------------------------------------------------------------------------- |
-| `script-src` | The loader script. Pass `loader.nonce` if you use nonces.                                   |
-| `frame-src`  | The embed iframe.                                                                           |
-| `img-src`    | The loader's diagnostic beacons. Blocking them is harmless but hides problems from the CRM. |
-
-Not needed: `connect-src` (nothing uses `fetch`), `style-src` changes (styles are set through
-the CSSOM, which CSP does not restrict), `unsafe-eval`, and any CORS headers.
-
-The CRM side must allow your origin in `frame-ancestors`. If it does not, the iframe stays
-blank and you see `READY_TIMEOUT`. Ask your Actimo360 administrator to add the origin.
 
 ## Frameworks
 
@@ -378,187 +383,135 @@ blank and you see `READY_TIMEOUT`. Ask your Actimo360 administrator to add the o
 
 ```tsx
 import { useEffect, useRef } from 'react';
-import type { HelpCenterInstance } from '@actimo360/web-sdk';
-import { helpCenter } from './help-center'; // createHelpCenter({ loaderUrl })
+import { Actimo360 } from '@actimo360/web-sdk';
 
-export function HelpCenter({ treeId }: { treeId: string }) {
+const actimo360 = new Actimo360();
+
+export function HelpCenter({ user }: { user: { email: string } | null }) {
   const ref = useRef<HTMLDivElement>(null);
+  const helpCenter = actimo360.helpCenter({ tenantSlug, portalId, treeId });
+
+  // Before the effect that shows it, so the page does not first load for a guest.
+  useEffect(() => {
+    helpCenter.user(user);
+  }, [helpCenter, user]);
 
   useEffect(() => {
     if (!ref.current) return;
-    let instance: HelpCenterInstance | undefined;
-    let cancelled = false;
-    helpCenter
-      .render({ tenantSlug: 'acme', portalId: 'support', treeId, mount: ref.current })
-      .then((i) => {
-        if (cancelled) i.destroy();
-        else instance = i;
-      })
-      .catch(console.error);
+    helpCenter.mount(ref.current).render();
     return () => {
-      cancelled = true;
-      instance?.destroy();
+      helpCenter.unmount();
     };
-  }, [treeId]);
+  }, [helpCenter]);
 
   return <div ref={ref} style={{ height: 600 }} />;
 }
 ```
 
-A full example with a reusable hook lives in [examples/react](examples/react).
+The same ids always give the same Help Center, so calling `helpCenter()` on every render is
+cheap, and React Strict Mode's double effect continues with the existing one. A full hook, and a
+demo app around it, is in [Actimo360-Web-SDK-Example-React](https://github.com/Actimo360/Actimo360-Web-SDK-Example-React).
 
 ### Next.js and other SSR frameworks
 
-Create the client in a shared module. It is safe to import from server components, because
-nothing runs until `render()`. Render only in a client component's effect.
+```tsx
+// app/help/HelpCenter.tsx
+'use client';
 
-```ts
-// lib/help-center.ts
-import { createHelpCenter } from '@actimo360/web-sdk';
-export const helpCenter = createHelpCenter({
-  loaderUrl: process.env.NEXT_PUBLIC_HELP_CENTER_LOADER_URL!
-});
+import { useEffect, useRef } from 'react';
+import { Actimo360 } from '@actimo360/web-sdk';
+
+const actimo360 = new Actimo360();
+
+export function HelpCenter() {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!ref.current) return;
+    const helpCenter = actimo360.helpCenter({ tenantSlug, portalId, treeId });
+    helpCenter.mount(ref.current).render();
+    return () => {
+      helpCenter.unmount();
+    };
+  }, []);
+
+  return <div ref={ref} style={{ height: 600 }} />;
+}
 ```
 
-`isHelpCenterSupported()` returns `false` on the server and `load()` or `render()` reject with
-`SSR_UNAVAILABLE`, so a mistake is loud rather than a crash.
+`new Actimo360()`, `helpCenter()` and every setting are safe on the server. Only showing the
+Help Center needs a browser, so call `mount()` and `render()` in an effect or another
+client-only place. On a server, `helpCenter()` gives a new object on every call, so the
+settings of one request never reach another. `isHelpCenterSupported()` says whether the code is
+running in a browser.
 
-### Plain HTML
+### Pages that already use the loader snippet
 
-```html
-<div id="help-center" style="height: 600px"></div>
-<script type="module">
-  import { createHelpCenter } from 'https://cdn.example.com/@actimo360/web-sdk/dist/index.js';
-  const helpCenter = createHelpCenter({ loaderUrl: 'https://crm.example.com/sdk/loader.js' });
-  helpCenter.render({
-    tenantSlug: 'acme',
-    portalId: 'support',
-    treeId: 'faq',
-    mount: '#help-center'
-  });
-</script>
+The SDK does not use `loader.js` and does not touch `window.HelpCenter`. A page that already
+shows a Help Center with `HelpCenter('render', ...)` keeps working, and both can be on one
+page.
+
+## Content Security Policy
+
+If your site sets a Content Security Policy, allow the Help Center server in `frame-src`. That
+is all: the SDK loads no script and makes no network request of its own.
+
+```
+Content-Security-Policy: frame-src https://dash.actimo360.com;
 ```
 
-See [examples/plain-html](examples/plain-html).
+An app that uses `env: 'dev'` allows the test server instead:
 
-### Pages that already include the loader snippet
-
-If the page already has `<script id="hc-loader-script" src="...">`, the SDK attaches to that tag
-instead of injecting another, as long as its origin matches `loaderUrl`. A different origin
-rejects with `LOADER_CONFLICT`. Only one loader can exist per page.
+```
+Content-Security-Policy: frame-src https://d-dash.actbee.xyz;
+```
 
 ## Troubleshooting
 
-**Only the Help Center header shows; the iframe is 150 px tall.**
-The loader gives the iframe `height: 100%`, and a percentage height only resolves against a
-parent with a definite height. `min-height`, `flex: 1` inside a `min-height` container, or
-`height: auto` all make the browser fall back to the iframe default of 150 px, which clips the
-content below the header. Give the mount element a real height (`height: 600px`,
-`height: 70vh`, or `flex: 1` inside a container with `height: 100vh`).
-
-**The iframe is there but empty, then `timeout` fires.**
-The CRM probably does not allow your origin in `frame-ancestors`. Check the browser console for
-a frame-blocking message.
-
-**`READY_TIMEOUT` on a slow network, but it works later.**
-`readyTimeoutMs` is 15 seconds by default. The instance keeps listening: a late ready still
-fires `ready`. Raise the timeout, or call `reload()` and `waitForReady()` again.
-
-**`LOADER_LOAD_FAILED` immediately.**
-The script tag fired `error`. Verify `loaderUrl` in a browser tab, then check `script-src`.
-The SDK retries with backoff before giving up and removes the failed tag, so fixing the config
-and calling `render()` again works without a page reload.
-
-**`LOADER_INCOMPATIBLE`.**
-The script loaded but did not install `window.HelpCenter`, or it appended an iframe without an
-instance id. The URL points at something other than the Help Center loader, or the CRM shipped
-a loader this SDK version does not understand. Check the SDK changelog.
-
-**`ALREADY_MOUNTED` after navigating in a single-page app.**
-The previous instance was not destroyed. Destroy it in your unmount or cleanup path, or pass
-`onExisting: 'replace'`. In React Strict Mode effects run twice; the example hook in
-`examples/react` shows the cleanup pattern, and `destroyAll()` cancels a render that is still
-waiting for the loader.
-
-**The embed does not see my token.**
-Subscribe to `credential-error`. A thrown or hung `token` function is reported there, and the
-loader proceeds with `null`. Also confirm `user` is set when the content needs the authenticated
-view.
-
-**Two Help Centers appeared in one container.**
-That container was rendered by something other than this client, for example a raw loader
-snippet. The SDK only tracks its own instances. Remove the other integration.
-
-**I need to change tags or the tree.**
-The loader has no update command. Call `render()` again with `onExisting: 'replace'`.
-
-**I show several trees and want to act on just one.**
-Keep the instance `render()` returned, or look it up with `client.getInstances({ treeId })` or
-`portal.getInstance(treeId)`. Every event, timer and credential call belongs to exactly one
-instance, so acting on one tree never touches another.
-
-Turn on `debug: true` to get a `[Actimo360]`-prefixed line for each lifecycle step.
+| What you see                                      | Likely cause                                                                                                       |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| An empty place, and `ready` never fires           | Your website is not in the portal's list of allowed websites, an id is wrong, or the ids belong to the other `env` |
+| Only a thin strip, or nothing, with `ready`       | The place has no height. Give it one                                                                               |
+| Topics show, but the customer is a guest          | No `user` was given, or the user has no `email`, `phone` or `externalId`                                           |
+| The customer is not found                         | The `phone` is not in international form, or the customer does not exist in this portal                            |
+| Filter tags change nothing                        | **Filter nodes by tags** is off in the tree's Layout settings                                                      |
+| `ready` never fires for a popup that is closed    | The browser loads the page only when its place is near the visible screen. Call `render()` when the popup opens    |
+| The token disappeared after `user()`              | A token given as text is forgotten when the user changes. Give it again, or use a function                         |
+| It works on one server but not another            | The ids belong to one server                                                                                       |
+| An `http` Help Center on an `https` page is blank | Browsers block it. Real websites must use `https`                                                                  |
 
 ## Browser support
 
-The package targets ES2022 and uses `Error.cause`, `URL`, `Map` and `postMessage`. That means:
+Current versions of Chrome, Edge, Firefox and Safari. The build targets ES2020.
 
-| Browser         | Minimum |
-| --------------- | ------- |
-| Chrome and Edge | 93      |
-| Firefox         | 91      |
-| Safari          | 15      |
+## Example app
 
-Internet Explorer is not supported. The end-to-end suite runs in Chromium, Firefox and WebKit
-through Playwright. Node 20 or newer is supported for server-side import.
+A React app that exercises every part of this package lives in its own repository, where it
+installs `@actimo360/web-sdk` the way a customer does:
+[Actimo360-Web-SDK-Example-React](https://github.com/Actimo360/Actimo360-Web-SDK-Example-React).
 
-## Examples
-
-- [examples/plain-html](examples/plain-html): one HTML file, no build step, with ready and
-  error handling and a destroy button.
-- [examples/react](examples/react): Vite + React + TypeScript with a `useHelpCenter` hook, tree
-  switching, signed-in mode and an event log.
-- [examples/fluent](examples/fluent): the fluent style on one HTML page.
-- [examples/multi-embed](examples/multi-embed): several embeds on one page, grouped by portal
-  through `client.portal()`, each with its own state, events, reload and destroy. Works against
-  the mock CRM or a real one.
-
-They run against the repository's mock CRM so you can try them without credentials:
-
-```sh
-npm install && npm run build
-node e2e/server.mjs
-# open http://localhost:4173/examples/plain-html/index.html
-```
+Fill in the server, ids, customer and tags on the left; one or more Help Centers render on the
+right, with their state, the events they report, and the SDK calls that match the form.
 
 ## Versioning
 
-Semantic versioning, managed with Changesets. Breaking changes to the public API or to the
-loader contract are majors. New options or events are minors. See [CHANGELOG.md](CHANGELOG.md)
-and the [upgrade guide](docs/UPGRADING.md).
+Semantic versioning, managed with changesets. See [CHANGELOG.md](CHANGELOG.md).
+
+The SDK follows the Help Center page's message contract: `HC_EMBED_READY`, `HC_SET_CONTEXT`,
+`HC_TOKEN_REFRESH_REQUEST`, `HC_TOKEN_REFRESH_RESPONSE` and `HC_TOKEN_REFRESH_FAILED`. This
+release was checked against the page served on 2026-12-28.
 
 ## Development
 
 ```sh
 npm install
-npm run check              # typecheck, lint, format, unit tests, build, publint, attw, Node smoke
-npx playwright install     # once: downloads Chromium, Firefox and WebKit
-npm run test:e2e           # Playwright in Chromium, Firefox and WebKit against a mock loader
-npm run test:integration   # packs the SDK and builds fresh Vite and Next.js apps with it
-npm run changeset          # record a change for the next release
+npm run check        # typecheck, lint, format check, unit tests, package checks
+npm run test:e2e     # browser tests against the mock server in e2e/
+npm run changeset    # describe a change for the changelog
 ```
 
-On Linux, WebKit also needs system libraries: `sudo npx playwright install-deps webkit`.
-
-The end-to-end suite serves the host page and a mock CRM (loader, embed page, beacon endpoint)
-from two different ports, so origin checks on both sides of the postMessage handshake are real.
-The mock loader in `e2e/fixtures/mock-loader.js` reproduces only behaviour verified in
-[docs/RESEARCH.md](docs/RESEARCH.md); it is not the CRM's loader.
-
-New to the code? Start with the [project guide](docs/PROJECT_GUIDE.md): folders, how the SDK works, and
-how the payload travels in real use and in the tests.
-
-Design and research: [docs/DESIGN.md](docs/DESIGN.md), [docs/RESEARCH.md](docs/RESEARCH.md).
+New to the project? Read [docs/SDK_GUIDE.md](docs/SDK_GUIDE.md). It explains everything: the rules,
+the code, the messages, the tests and how to release.
 
 ## License
 

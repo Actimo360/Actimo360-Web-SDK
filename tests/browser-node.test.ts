@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { getBrowserEnv, getLoaderGlobal, isHelpCenterSupported } from '../src/env.js';
+import { getBrowserEnv, isHelpCenterSupported } from '../src/browser.js';
 
 const g = globalThis as Record<string, unknown>;
 
@@ -26,7 +26,21 @@ describe('environment detection without a DOM', () => {
 		g.window = { postMessage: () => undefined, addEventListener: () => undefined };
 		g.document = {};
 		expect(getBrowserEnv()).not.toBeNull();
-		expect(getLoaderGlobal(g.window as Window)).toBeUndefined();
+	});
+
+	it('needs no web address of the page, so a page opened as a file works too', async () => {
+		const { Actimo360 } = await import('../src/index.js');
+		g.window = {
+			postMessage: () => undefined,
+			addEventListener: () => undefined,
+			location: { origin: 'null' }
+		};
+		g.document = {};
+		const ids = { tenantSlug: 't', portalId: 'p', treeId: 'x' };
+		expect(() => {
+			new Actimo360().helpCenter(ids).destroy();
+			new Actimo360({ env: 'dev' }).helpCenter(ids).destroy();
+		}).not.toThrow();
 	});
 
 	it('reports no support when document is missing', () => {

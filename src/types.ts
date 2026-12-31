@@ -1,214 +1,267 @@
-import type { HelpCenterErrorCode } from './errors.js';
+import type { HelpCenterError } from './errors';
 
-export type MaybePromise<T> = T | Promise<T>;
+/**
+ * Options of the `Actimo360` constructor.
+ */
+export interface Actimo360Options {
+	/**
+	 * Which Actimo360 server to use: `prod` is the live server, `dev` the test server. Both
+	 * addresses are built in.
+	 *
+	 * @remarks
+	 * The ids belong to one server: a `portalId` or `treeId` from `dev` may not exist on `prod`.
+	 *
+	 * @defaultValue `'prod'`
+	 */
+	env?: 'prod' | 'dev';
 
-/** Returns a credential, or `null`/`undefined` for "none". May be async. */
-export type CredentialProvider = () => MaybePromise<string | null | undefined>;
-
-export type CredentialStep = 'token' | 'refreshToken' | 'onRefreshToken';
-
-export interface LoaderLoadConfig {
-	/** Reject `load()` if the script has not executed within this time. Default 10000. */
-	timeoutMs?: number;
-	/** Extra attempts after the first failure. Default 2. */
-	retries?: number;
-	/** Delay before the first retry; doubles each time. Default 500. */
-	retryDelayMs?: number;
-	/** CSP nonce written to the injected `<script>`. */
-	nonce?: string;
-}
-
-export interface HelpCenterConfig {
-	/** Absolute URL of the CRM's loader.js. Its origin becomes the CRM origin. */
-	loaderUrl: string;
-	loader?: LoaderLoadConfig;
-	/** Defaults applied to every `render()` of this client. */
-	defaults?: Pick<RenderOptions, 'readyTimeoutMs' | 'credentialTimeoutMs' | 'onExisting'>;
-	/** Emit `console.debug` lines prefixed `[Actimo360]`. Never includes credential values. */
+	/**
+	 * Logs what the SDK does to `console.debug`. Token values are never logged.
+	 *
+	 * @defaultValue `false`
+	 */
 	debug?: boolean;
 }
 
-/** Open until the backend confirms a shape. */
-export type HelpCenterUser = Record<string, unknown>;
-
-export interface RenderOptions {
+/**
+ * Says which Help Center to give. The three ids are required.
+ */
+export interface HelpCenterIds {
+	/** Which company. */
 	tenantSlug: string;
+
+	/** Which portal of that company. */
 	portalId: string;
+
+	/** Which set of topics to show. */
 	treeId: string;
-	/** CSS selector or element. Resolved by the SDK; the element is passed to the loader. */
-	mount: string | Element;
-
-	filterTags?: readonly string[];
-	categoryTags?: readonly string[];
-	user?: HelpCenterUser;
-	formInitializers?: Record<string, unknown>;
-
-	/** A string is wrapped in a function, because the loader ignores string tokens. */
-	token?: string | CredentialProvider;
-	refreshToken?: string | CredentialProvider;
-	onRefreshToken?: CredentialProvider;
-
-	/** Emit `timeout` if no ready signal arrives within this time. Default 15000. */
-	readyTimeoutMs?: number;
-	/** Reject a credential call that has not settled within this time. Default 10000. */
-	credentialTimeoutMs?: number;
-	/** Behaviour when this client already has a live instance in the same container. Default `'throw'`. */
-	onExisting?: 'throw' | 'replace';
 }
 
 /**
- * Options shared by every tree of one portal. `tenantSlug` and `portalId` are fixed for the
- * portal; everything else is a default that a tree's own `render()` options override key by key.
+ * Who the customer is.
+ *
+ * @remarks
+ * The server only checks the customer when `email`, `phone` or `externalId` is given.
  */
-export type PortalOptions = Omit<RenderOptions, 'treeId' | 'mount'>;
+export interface User {
+	/** The customer's email address. */
+	email?: string;
 
-/** Options for one tree of a portal. Anything given here overrides the portal's defaults. */
-export type TreeRenderOptions = Omit<RenderOptions, 'tenantSlug' | 'portalId'>;
+	/** The customer's phone number. */
+	phone?: string;
 
-/** Narrows `client.instances`. Every field that is given must match. */
-export interface InstanceFilter {
-	tenantSlug?: string;
-	portalId?: string;
-	treeId?: string;
-	/** The resolved mount element. */
-	container?: Element;
+	/** The customer's name. */
+	name?: string;
+
+	/** The customer's id in your own system. */
+	externalId?: string;
+
+	/** Anything extra you want to attach. Plain data only. */
+	metadata?: Record<string, unknown>;
 }
 
-/** Second argument of the builder's `render()`: how to render, as opposed to what. */
-export type BuilderRenderOptions = Pick<
-	RenderOptions,
-	'readyTimeoutMs' | 'credentialTimeoutMs' | 'onExisting'
->;
+/**
+ * A function that gets a token. It may be async.
+ *
+ * @returns The token, or `null` or `undefined` when there is none.
+ */
+export type TokenProvider = () => string | null | undefined | Promise<string | null | undefined>;
 
-export type ClientState = 'idle' | 'loading' | 'loaded' | 'failed';
-export type InstanceState = 'mounted' | 'ready' | 'timed-out' | 'destroyed';
+/**
+ * What a Help Center is doing right now.
+ *
+ * @remarks
+ * - `idle`: not on the screen.
+ * - `loading`: on the screen, and the page has not said it opened yet.
+ * - `ready`: on the screen and open.
+ * - `destroyed`: `destroy()` was called. Ask `actimo360.helpCenter()` for a new one.
+ */
+export type HelpCenterState = 'idle' | 'loading' | 'ready' | 'destroyed';
 
+/**
+ * What a `ready` listener receives.
+ */
 export interface ReadyInfo {
-	/** Milliseconds between the iframe being appended (or reloaded) and the ready signal. */
+	/** Milliseconds between putting the page on the screen and the page saying it opened. */
 	readyAfterMs: number;
 }
 
-export interface InstanceEvents {
+/**
+ * Typed `on()` and `off()`, in the style of the JavaScript event emitter.
+ *
+ * @typeParam Events - Maps each event name to what its listeners receive.
+ */
+export interface EventEmitter<Events> {
+	/**
+	 * Adds a listener. The same listener is kept once.
+	 *
+	 * @param event - The name of the event.
+	 * @param listener - Called each time the event happens.
+	 * @returns The same object, for chaining.
+	 */
+	on<K extends keyof Events>(event: K, listener: (payload: Events[K]) => void): this;
+
+	/**
+	 * Removes a listener. Does nothing when it was not added.
+	 *
+	 * @param event - The name of the event.
+	 * @param listener - The same function that was given to `on()`.
+	 * @returns The same object, for chaining.
+	 */
+	off<K extends keyof Events>(event: K, listener: (payload: Events[K]) => void): this;
+}
+
+/**
+ * The events of a Help Center, and what their listeners receive.
+ */
+export interface HelpCenterEvents {
+	/** The page opened. Happens again after every reload. */
 	ready: ReadyInfo;
-	timeout: { waitedMs: number };
-	'refresh-requested': Record<string, never>;
-	'credential-resolved': { step: CredentialStep; durationMs: number; hasValue: boolean };
-	'credential-error': { step: CredentialStep; error: unknown; timedOut: boolean };
-	message: { type: string; data: unknown };
-	destroyed: { reason: DestroyReason };
+
+	/** Something failed while the Help Center was on the screen. Check `error.code`. */
+	error: HelpCenterError;
+
+	/** `destroy()` was called. Happens once; the listeners are removed afterwards. */
+	destroy: undefined;
 }
 
-export type DestroyReason = 'destroy' | 'replace' | 'destroyAll';
+/**
+ * One Help Center.
+ *
+ * @remarks
+ * Every function except `destroy()` returns the same Help Center, so calls can be chained. Any
+ * function can also be called alone, later, from another place.
+ *
+ * A wrong value throws a `HelpCenterError` with the code `INVALID_OPTIONS`. After `destroy()`,
+ * every function except `destroy()` and `off()` throws `INSTANCE_DESTROYED`.
+ */
+export interface HelpCenter extends EventEmitter<HelpCenterEvents> {
+	/** Which company, as given to `helpCenter()`. */
+	readonly tenantSlug: string;
 
-export interface WaitForReadyOptions {
-	/** Overrides the instance's `readyTimeoutMs` for this wait only. */
-	timeoutMs?: number;
-}
+	/** Which portal, as given to `helpCenter()`. */
+	readonly portalId: string;
 
-export interface HelpCenterInstance {
-	readonly id: string;
-	readonly iframe: HTMLIFrameElement;
-	readonly container: Element;
-	/** Frozen copy of the render options. Credential strings are omitted; functions are kept. */
-	readonly options: Readonly<RenderOptions>;
-	readonly state: InstanceState;
-	on<K extends keyof InstanceEvents>(
-		event: K,
-		handler: (payload: InstanceEvents[K]) => void
-	): () => void;
-	once<K extends keyof InstanceEvents>(
-		event: K,
-		handler: (payload: InstanceEvents[K]) => void
-	): () => void;
-	/** Resolves on ready; rejects with `READY_TIMEOUT` or `INSTANCE_DESTROYED`. */
-	waitForReady(options?: WaitForReadyOptions): Promise<ReadyInfo>;
-	/** Reloads the iframe in place and re-arms the ready timer. Resolves once the reload is issued. */
-	reload(): Promise<void>;
-	/** Removes the iframe through the loader, detaches listeners and emits `destroyed`. Idempotent. */
+	/** Which set of topics, as given to `helpCenter()`. */
+	readonly treeId: string;
+
+	/** What this Help Center is doing right now. */
+	readonly state: HelpCenterState;
+
+	/**
+	 * Says who the customer is. A new user fully replaces the old one.
+	 *
+	 * @remarks
+	 * A token given as text belongs to the old user and is forgotten when the user changes. Tags
+	 * are not changed. The page reloads when a guest logs in or a user logs out.
+	 *
+	 * @param details - The customer, or `null` for "logged out".
+	 * @returns The same Help Center, for chaining.
+	 */
+	user(details: User | null): this;
+
+	/**
+	 * Adds tags to the tickets the customer creates. The same tag is kept once.
+	 *
+	 * @param tags - The tags to add.
+	 * @returns The same Help Center, for chaining.
+	 */
+	addCategoryTags(...tags: string[]): this;
+
+	/**
+	 * Removes ticket tags. Does nothing for a tag that is not there.
+	 *
+	 * @param tags - The tags to remove.
+	 * @returns The same Help Center, for chaining.
+	 */
+	removeCategoryTags(...tags: string[]): this;
+
+	/**
+	 * Adds tags that choose which topics are shown. The same tag is kept once.
+	 *
+	 * @remarks
+	 * The page reloads when the list changes while it is on the screen. Calls made together cause
+	 * one reload.
+	 *
+	 * @param tags - The tags to add.
+	 * @returns The same Help Center, for chaining.
+	 */
+	addFilterTags(...tags: string[]): this;
+
+	/**
+	 * Removes topic tags. Does nothing for a tag that is not there.
+	 *
+	 * @remarks
+	 * Reloads the page in the same way as `addFilterTags()`.
+	 *
+	 * @param tags - The tags to remove.
+	 * @returns The same Help Center, for chaining.
+	 */
+	removeFilterTags(...tags: string[]): this;
+
+	/**
+	 * Gives the customer's token.
+	 *
+	 * @param value - The token, a function that gets it, or `null` to remove it.
+	 * @returns The same Help Center, for chaining.
+	 */
+	token(value: string | TokenProvider | null): this;
+
+	/**
+	 * Gives the second token, which is sent together with the first.
+	 *
+	 * @param value - The token, a function that gets it, or `null` to remove it.
+	 * @returns The same Help Center, for chaining.
+	 */
+	refreshToken(value: string | TokenProvider | null): this;
+
+	/**
+	 * Says how to get a new token when the old one stops working.
+	 *
+	 * @param handler - A function that gets a new token, or `null` to remove it.
+	 * @returns The same Help Center, for chaining.
+	 */
+	onRefreshToken(handler: TokenProvider | null): this;
+
+	/**
+	 * Fills in ticket fields in advance. Replaces the earlier values.
+	 *
+	 * @param values - Field names and values, or `null` to clear them.
+	 * @returns The same Help Center, for chaining.
+	 */
+	formInitializers(values: Record<string, unknown> | null): this;
+
+	/**
+	 * Says where to show it. The place must have a height.
+	 *
+	 * @param place - A CSS selector or an element.
+	 * @returns The same Help Center, for chaining.
+	 * @throws `HelpCenterError` when it can be shown now but is not, for the same reasons as
+	 * `render()`.
+	 */
+	mount(place: string | Element): this;
+
+	/**
+	 * Says "show it". It appears once both `mount()` and `render()` have been called, in either
+	 * order.
+	 *
+	 * @returns The same Help Center, for chaining.
+	 * @throws `HelpCenterError` with one of these codes:
+	 * `MOUNT_NOT_FOUND` when no element matches the selector,
+	 * `SSR_UNAVAILABLE` when there is no browser.
+	 */
+	render(): this;
+
+	/**
+	 * Takes it off the screen but remembers the settings. `render()` shows it again.
+	 *
+	 * @returns The same Help Center, for chaining.
+	 */
+	unmount(): this;
+
+	/**
+	 * Takes it off the screen, forgets everything and tells the `destroy` listeners. Calling it
+	 * again does nothing.
+	 */
 	destroy(): void;
 }
-
-export interface HelpCenterClient {
-	readonly state: ClientState;
-	readonly instances: readonly HelpCenterInstance[];
-	/** Injects the loader, or attaches to one already on the page. Idempotent while loading or loaded. */
-	load(): Promise<void>;
-	render(options: RenderOptions): Promise<HelpCenterInstance>;
-	/** Live instances matching every given field, oldest first. No filter returns them all. */
-	getInstances(filter?: InstanceFilter): readonly HelpCenterInstance[];
-	/**
-	 * A handle bound to one tenant and portal, for rendering several trees that share defaults
-	 * such as credentials and tags. Safe to call at module scope and on the server: it validates
-	 * and copies the options and touches nothing else.
-	 */
-	portal(options: PortalOptions): HelpCenterPortal;
-	/**
-	 * Starts a chain for one tree: `getHelpCenter(…).withUser(…).render('#help')`. Each call
-	 * returns a new, independent builder. Safe at module scope and on the server. Throws
-	 * `INVALID_OPTIONS` for an empty id.
-	 */
-	getHelpCenter(tenantSlug: string, portalId: string, treeId: string): HelpCenterBuilder;
-	/** Destroys every live instance and cancels renders still waiting for the loader. */
-	destroyAll(): void;
-}
-
-/**
- * One tenant and portal, many trees. Each `render()` creates an independent loader instance
- * with its own iframe, id, events, timers and credential calls; nothing is shared at runtime
- * except the option values the portal was created with.
- */
-export interface HelpCenterPortal {
-	readonly tenantSlug: string;
-	readonly portalId: string;
-	/** Live instances of this tenant and portal, however they were rendered, oldest first. */
-	readonly instances: readonly HelpCenterInstance[];
-	/**
-	 * Renders one tree of this portal. Rejects with `INVALID_OPTIONS` if the options carry a
-	 * different `tenantSlug` or `portalId`; otherwise behaves exactly like `client.render()`.
-	 */
-	render(options: TreeRenderOptions): Promise<HelpCenterInstance>;
-	/** Live instances of one tree of this portal, oldest first. */
-	getInstances(treeId: string): readonly HelpCenterInstance[];
-	/** The oldest live instance of one tree of this portal, or `undefined`. */
-	getInstance(treeId: string): HelpCenterInstance | undefined;
-	/** Destroys this portal's live instances (reason `destroyAll`) and cancels its pending renders. */
-	destroyAll(): void;
-}
-
-/**
- * Fluent form of `client.render()`. Every `with…()` changes this builder and returns it, so
- * calls chain in any order. A wrong argument throws `INVALID_OPTIONS` at the call that made the
- * mistake. Nothing touches the page until `render()`.
- */
-export interface HelpCenterBuilder {
-	/** Shows only tree nodes with these tags. Repeated calls add tags. Sets `filterTags`. */
-	withFilterTags(...tags: string[]): this;
-	/** Tags for tickets created from the Help Center. Repeated calls add tags. Sets `categoryTags`. */
-	withTicketTags(...tags: string[]): this;
-	/** Switches the embed to the authenticated view. The last call wins. */
-	withUser(user: HelpCenterUser): this;
-	/** Prefill values for embedded forms. The last call wins. */
-	withFormInitializers(values: Record<string, unknown>): this;
-	/**
-	 * A fixed access token. The same value is sent again after a reload; prefer
-	 * `withTokenAsync()` when tokens expire. Whichever of the two is called last wins.
-	 */
-	withToken(token: string): this;
-	/** Called each time the embed reports ready, so it can return the current access token. */
-	withTokenAsync(provider: CredentialProvider): this;
-	/** A fixed refresh token. The last of this and `withRefreshTokenAsync()` wins. */
-	withRefreshToken(refreshToken: string): this;
-	/** Called each time the embed reports ready to get the refresh token. */
-	withRefreshTokenAsync(provider: CredentialProvider): this;
-	/** Called when the embed asks for a new access token. Returns it synchronously. */
-	withOnRefreshToken(handler: () => string | null | undefined): this;
-	/** Called when the embed asks for a new access token. May return a promise. */
-	withOnRefreshTokenAsync(handler: CredentialProvider): this;
-	/**
-	 * Ends the chain. Same behaviour and errors as `client.render()`. The builder can render
-	 * again; later changes to it do not affect instances already rendered.
-	 */
-	render(mount: string | Element, options?: BuilderRenderOptions): Promise<HelpCenterInstance>;
-}
-
-export type { HelpCenterErrorCode };

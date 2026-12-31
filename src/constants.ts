@@ -1,29 +1,28 @@
 /**
- * Values fixed by the loader's protocol. None of these are tenant, portal or tree identifiers,
- * and none are URLs: the loader URL always comes from configuration.
+ * Starts every line the SDK writes to the console.
+ *
+ * @internal
  */
-
-/** The loader finds its own tag by this id and derives the CRM origin from the tag's src. */
-export const LOADER_SCRIPT_ID = 'hc-loader-script';
-
-/** Name of the global function the loader installs on `window`. */
-export const LOADER_GLOBAL_NAME = 'HelpCenter';
-
-/** Query parameter the loader writes into the iframe src. */
-export const INSTANCE_ID_PARAM = 'instanceId';
-
-/** Message types the embed posts to the host window. */
-export const MESSAGE_EMBED_READY = 'HC_EMBED_READY';
-export const MESSAGE_TOKEN_REFRESH_REQUEST = 'HC_TOKEN_REFRESH_REQUEST';
-
 export const LOG_PREFIX = '[Actimo360]';
 
-export const DEFAULTS = {
-	loaderTimeoutMs: 10_000,
-	loaderRetries: 2,
-	loaderRetryDelayMs: 500,
-	/** Matches the loader's own READY_TIMEOUT_MS so SDK events and CRM beacons agree. */
-	readyTimeoutMs: 15_000,
-	credentialTimeoutMs: 10_000,
-	onExisting: 'throw'
+/**
+ * The Help Center server of each `env`: `prod` is the live server, `dev` the test server.
+ *
+ * @remarks
+ * The only server addresses in the package. An app chooses one with `env` and never types an
+ * address.
+ *
+ * @internal
+ */
+export const SERVER_ORIGINS = {
+	prod: 'https://dash.actimo360.com',
+	dev: 'https://d-dash.actbee.xyz'
 } as const;
+
+/**
+ * The path of the Help Center page. The full address is
+ * `{server}/embed/{tenantSlug}/{portalId}/{treeId}`.
+ *
+ * @internal
+ */
+export const EMBED_PATH = '/embed';

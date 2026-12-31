@@ -1,30 +1,37 @@
 # Actimo360 Web SDK
 
-A TypeScript npm package that wraps the Help Center embed loader so host sites get a typed,
-documented, testable API instead of a bare global. The loader (`loader.js`) is owned by the
-CRM team and lives in the CRM repository. It is not copied into this repo.
+A TypeScript npm package that shows the Actimo360 Help Center in a web page. It creates the
+iframe and exchanges the messages with the Help Center page itself. It does not use the CRM's
+`loader.js`.
 
-Status: the design in docs/DESIGN.md is approved and implemented in `src/`. Every change to
-the public API still needs tests, docs and a changeset.
+It is one of three SDKs. The Kotlin (Android) and Swift (iOS) SDKs use the same function names
+and follow the same rules. docs/SDK_GUIDE.md records those shared rules and what only the web SDK
+decides.
+
+Status: the design in docs/SDK_GUIDE.md is implemented in `src/`. Every change to the public API
+still needs tests, docs and a changeset.
 
 ## Source of truth
 
-The CRM's `loader.js` is the only authority on runtime behaviour. It is not stored here; the
-owner pastes the current version into the conversation when it is needed.
-
-- Never invent, assume or "fix" loader behaviour. If the loader does not clearly do something,
-  ask the owner before designing around it.
-- The section below records what the loader did when it was last shared. If a task depends on
-  a detail that section does not cover, ask the owner for the current loader instead of
-  guessing. When a newer loader is shared, update that section and note the change in the
-  changeset of whatever SDK change follows.
+- **Function names and rules**: the CRM team's document "Help Center: how it works today, and
+  the SDKs we want", as last shared by the owner. A public function name or rule must not
+  change here alone, because the mobile SDKs share it. Ask the owner first.
+- **Runtime behaviour**: the Help Center page and the CRM's `loader.js`. Neither is stored
+  here. docs/SDK_GUIDE.md section 10 records what the page was seen to do. The full
+  analysis of the loader is in the git history (docs/RESEARCH.md at commit 085373f).
+- Never invent, assume or "fix" page behaviour. If the guide's section 10 does not cover a detail a task
+  depends on, read the current page or ask the owner, then update that section and note the
+  change in the changeset of whatever SDK change follows.
 
 ## Hard rules
 
 1. Strict TypeScript. `strict: true` plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`
    and `noImplicitOverride`. No `any`, no `@ts-ignore`, no non-null assertions in library code.
-2. No hardcoded URLs, origins, tenant slugs, portal ids, tree ids or script ids in library code.
-   Every such value comes from SDK options. Tests may use obvious placeholder values.
+2. Two server addresses are built in, one for each `env`: `SERVER_ORIGINS` in
+   `src/constants.ts`. `prod` (the live server) is used when the app gives no `env`; `dev` is
+   the test server (owner's decision, 2026-12-30). There is no `baseUrl`. No other address,
+   tenant slug, portal id or tree id may be hardcoded anywhere. Tests use placeholder ids and
+   never reach either server: the browser tests answer both addresses with the mock.
 3. Minimal runtime dependencies. Target zero. Adding one needs the owner's approval and a
    written reason in the PR.
 4. Safe to import under SSR. Nothing at module scope may touch `window`, `document`,
@@ -34,111 +41,68 @@ owner pastes the current version into the conversation when it is needed.
    one of them is not done.
 6. Semantic versioning is enforced through changesets. Breaking the public API or the message
    contract is a major. Additive options or methods are a minor. Everything else is a patch.
-7. Compatibility: the SDK must work with any loader version it claims to support, and must not
-   break a host page that already loads the loader by script tag. State the supported loader
-   contract in the README.
+7. Compatibility: the SDK must follow the page's message contract in docs/SDK_GUIDE.md section
+   10, and must not break a host page that already loads `loader.js` by script tag. It never
+   touches `window.HelpCenter`. State the supported contract in the README.
 
 ## Quality criteria
 
 Every change is judged on these, in this order of weight:
 
 - Documentation: README, typed JSDoc on every export, a changelog from changesets.
-- Feature completeness: everything the loader can do is reachable through the SDK, with types.
-- Testing: unit tests for every public function, message handshake tests with a fake iframe
-  window, and an SSR import smoke test.
+- Feature completeness: every function of the shared SDK document exists, with types.
+- Testing: unit tests for every public function, message tests with a fake page, and an SSR
+  import smoke test.
 - Ease of use: one import, sensible defaults, errors that say what to do.
 - Safe updates: no silent behaviour change in a minor or patch; deprecate before removing.
 - Semantic versioning and compatibility as described in the hard rules.
 
-## What the loader does (from the loader as last shared by the owner)
+## What the Help Center page does (summary of docs/SDK_GUIDE.md section 10)
 
-Bootstrapping
-
-- It finds its own script tag by `id="hc-loader-script"` and derives `CRM_ORIGIN` from that
-  tag's `src`. Without the tag it falls back to `window.location.origin`.
-- It defines `window.HelpCenter(method, ...args)`. Before the script loads, hosts can push
-  `[method, ...args]` tuples onto `window.HelpCenter.q`; the loader drains that queue in order
-  once it runs.
-- Unknown methods log a console warning and report `unknown_method`. Nothing throws.
-
-`render(options)`
-
-- Required: `tenantSlug`, `portalId`, `treeId`, `mount`. `mount` is a CSS selector string or
-  an element. Missing options or a mount that is not in the DOM log a console error, report
-  `render_missing_options` or `mount_not_found`, and return. No exception, no return value.
-- Optional: `filterTags` (array, also sent as `tags[]` query params), `categoryTags`,
-  `user` (object; its presence sets `visibility=authenticated`, otherwise `public`),
-  `token` (function only; a string token is ignored), `refreshToken` (function or string),
-  `onRefreshToken` (function), `formInitializers` (object).
-- Builds an iframe to `${CRM_ORIGIN}/embed/{tenantSlug}/{portalId}/{treeId}` with
-  `instanceId`, `tags[]` and `visibility` query params. Path segments are URI-encoded.
-- Iframe attributes: title "Help Center", `loading="lazy"`, `allow="clipboard-write"`, and
-  `!important` styles for width 100%, height 100%, border 0, display block, margin 0, padding 0.
-- Instance id is `hc_inst_${Date.now()}_${counter}`. It is stored in an internal registry and
-  is not returned to the caller.
-- Starts a 15 000 ms ready timer. If the iframe has not sent `HC_EMBED_READY` by then, it
-  reports `iframe_not_ready` with viewport and visibility details. The iframe `error` event
-  reports `iframe_error`.
-
-`destroy(instanceId)`
-
-- Clears the ready timer, removes the iframe from the DOM and drops the registry entry.
-- Because `render` does not return the id, a host has no supported way to obtain it today.
-  How the SDK exposes destroy is an open question for the owner, not something to work around.
-
-Message protocol (all messages carry `instanceId`; the loader checks `event.origin` against
-`CRM_ORIGIN` and `event.source` against the instance's iframe window; outgoing messages target
-`CRM_ORIGIN`)
-
-| Direction      | `type`                      | Payload                                                                                                 |
-| -------------- | --------------------------- | ------------------------------------------------------------------------------------------------------- |
-| iframe to host | `HC_EMBED_READY`            | none                                                                                                    |
-| host to iframe | `HC_SET_CONTEXT`            | `token`, `refreshToken`, `user`, `filterTags`, `categoryTags`, `formInitializers`, `loader` diagnostics |
-| iframe to host | `HC_TOKEN_REFRESH_REQUEST`  | none                                                                                                    |
-| host to iframe | `HC_TOKEN_REFRESH_RESPONSE` | `{ token }` from `onRefreshToken()`                                                                     |
-| host to iframe | `HC_TOKEN_REFRESH_FAILED`   | `error: 'RENEWAL_REJECTED'` plus `detail`, or `error: 'NO_REFRESH_HANDLER'`                             |
-
-- On `HC_EMBED_READY` the loader awaits `token()` and `refreshToken()` if they are functions.
-  A rejection is logged with console.warn, recorded in `problems`, and the value sent as null.
-- The `loader` diagnostics object contains host URL, timings, booleans for which values were
-  resolved, the problems list, and a secret-free description of the config (types and keys
-  only, never values).
-
-Out-of-band reporting
-
-- `report(event, details)` sends a GET to `${CRM_ORIGIN}/sdk/log?d=<json>` by setting
-  `new Image().src`. Events: `render_missing_options`, `mount_not_found`, `iframe_not_ready`,
-  `iframe_error`, `unknown_method`. Failures to report are swallowed.
+- Its address is `{server}/embed/{tenantSlug}/{portalId}/{treeId}` with the query parameters
+  `instanceId`, `tags[]` and `visibility` (`public` or `authenticated`). These can only change
+  with a reload.
+- It posts `HC_EMBED_READY` to its parent, then accepts `HC_SET_CONTEXT` from the parent at
+  any time, any number of times. Each one replaces the whole context.
+- `HC_SET_CONTEXT.payload` holds `token`, `refreshToken`, `user` (`email`, `name`, `phone`,
+  `externalId`, `metadata`), `categoryTags` and `formInitializers`. The SDK also sends `filterTags`, as the loader
+  does; the page was not seen to read it. One value of the wrong type
+  makes the page ignore the whole message.
+- On a 401 it posts `HC_TOKEN_REFRESH_REQUEST` and waits, with no time limit, for
+  `HC_TOKEN_REFRESH_RESPONSE` (`payload.token`) or `HC_TOKEN_REFRESH_FAILED` (`error`
+  `RENEWAL_REJECTED` with `detail`, or `NO_REFRESH_HANDLER`).
+- Every message carries `instanceId`. The SDK accepts a message only from the server's origin
+  and from its own iframe, and sends only to the server's origin.
 
 ## Open questions (ask the owner; do not decide alone)
 
-- Does the SDK inject the loader script tag itself, or require the host to include it? If it
-  injects, where does the script URL come from (option, never a constant)?
-- How should `destroy` get an instance id, given `render` returns nothing? Loader change, or
-  SDK-side tracking of the iframe the loader appends?
-- Is the loader versioned, and how does the SDK detect which version is on the page?
-- Should the SDK accept a string `token` and wrap it in a function, given the loader ignores
-  string tokens?
-- What is the shape of `user`, `formInitializers` and `categoryTags`? The loader passes them
-  through untyped.
+- The shared SDK document has an optional `name` in `helpCenter(ids)` and asks the SDK to stop
+  waiting for `onRefreshToken`. The web SDK has neither (owner's decisions, 2026-12-30). Should
+  the document or the mobile SDKs follow?
+- Was 1.0.0 published to npm? If not, should the first public release be 1.0.0 instead of 2.0.0?
+- Should the SDK send the loader's problem reports to `/sdk/log`? It does not today.
+- When will `loader.js` be built from this code?
 
 ## Repository layout
 
 ```
-src/                  index.ts (entry), client, portal, builder (fluent API), instance, loader, credentials, options, emitter, env, errors, types
-tests/                vitest; node env by default, `// @vitest-environment jsdom` per DOM test; helpers/fake-loader.ts mimics only verified loader behaviour
-e2e/                  Playwright specs; server.mjs serves host (4173) and mock CRM (4174); fixtures/ hold the mock loader and embed page
+src/                  index.ts (entry), client (the Actimo360 class, list of Help Centers), help-center (settings, iframe, messages), protocol (message names and shapes), config (options of new Actimo360: env, debug), validate, browser (safe window access), errors, constants, types (public types, typed EventEmitter)
+tests/                vitest; node env by default, `// @vitest-environment jsdom` per DOM test; helpers/fake-embed.ts plays the Help Center page
+e2e/                  Playwright specs; server.mjs serves host (4173) and a mock Help Center server (4174), which the specs answer both built-in addresses with; fixtures/ hold the host pages (module and script tag) and the mock page
 scripts/              smoke-node.mjs (dist import without a DOM), integration-apps.sh (tarball into fresh Vite and Next.js)
-docs/                 RESEARCH.md (loader analysis) and DESIGN.md (proposed API)
+                      no examples/ here: the one example app is the Actimo360-Web-SDK-Example-React repository
+docs/                 SDK_GUIDE.md: the one complete guide (use, rules, code, page behaviour, tests, release)
 .changeset/           changesets config and pending changesets
 dist/                 build output, git-ignored
 ```
 
-## Tooling (set up, all passing on the empty entry point)
+## Tooling
 
 - Package manager: npm (pnpm is not installed on the dev machine). Node >= 20.
 - Build: tsdown, `platform: 'neutral'`, ESM (`dist/index.js`) and CJS (`dist/index.cjs`) with
-  `.d.ts` and `.d.cts`. Sourcemaps on. `exports` map covers `import` and `require` with types.
+  `.d.ts` and `.d.cts`. Minified, sourcemaps on. `exports` map covers `import` and `require` with types.
+  A second build writes `dist/index.iife.js` for a plain `<script>` tag from a CDN; it defines the
+  one global `Actimo360SDK` (web-only name). The `unpkg` and `jsdelivr` fields point at it.
 - Tests: vitest. `tests/ssr.test.ts` imports the entry in a DOM-less environment.
 - Lint: eslint flat config with typescript-eslint `strictTypeChecked` and `stylisticTypeChecked`.
   In `src/`, `window`, `document`, `navigator` and `location` are restricted globals so SSR
@@ -150,16 +114,21 @@ dist/                 build output, git-ignored
 Scripts: `build`, `test`, `test:watch`, `test:e2e` (Chromium, Firefox, WebKit), `test:integration`
 (needs network), `lint`, `typecheck`, `format`, `format:check`, `check:package` (build + publint +
 attw + Node smoke), `check` (everything but e2e and integration), `changeset`, `version`, `release`.
-Run `npm run check` before calling any task done; run `test:e2e` after touching client, instance,
-loader or credentials. `tests/error-codes.test.ts` must have one scenario per error code.
+Run `npm run check` before calling any task done; run `test:e2e` after touching client,
+help-center or config. `tests/error-codes.test.ts` must have one scenario per error code.
 
-Mock loader rule: `e2e/fixtures/mock-loader.js` and `tests/helpers/fake-loader.ts` may only
-reproduce behaviour recorded in docs/RESEARCH.md. Never add behaviour to a mock that the real
-loader has not been shown to have.
+Mock page rule: `e2e/fixtures/embed.html` and `tests/helpers/fake-embed.ts` may only reproduce
+behaviour recorded in docs/SDK_GUIDE.md section 10. Never add behaviour to a mock that the real
+page has not been shown to have.
 
 ## Working conventions
 
 - Branch from `main`. Do not commit or push unless asked.
-- Before changing anything public, reread the loader section above.
-- When the owner says a behaviour exists that the loader file does not show, ask for the new
-  loader rather than coding to the description.
+- Doc comments in `src/` follow TSDoc: a one-line summary, then `@remarks`, `@param name - text`,
+  `@returns`, `@throws` and fenced `@example` blocks where they add something. Exports that apps
+  cannot import carry `@internal`. Use `//` only for the reason behind a line of code.
+- Before changing anything public, reread docs/SDK_GUIDE.md sections 6 and 11 and the page section above.
+- Public names come from the shared SDK document: the class `Actimo360`, the type `User`, and
+  the functions listed in `tests/shared-names.test.ts`. That test fails on a rename.
+- When the owner says a behaviour exists that the guide does not show, check the current
+  page or ask for its code before coding to the description.

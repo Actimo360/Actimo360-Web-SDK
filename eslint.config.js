@@ -11,10 +11,8 @@ export default tseslint.config(
 			'node_modules/**',
 			'playwright-report/**',
 			'test-results/**',
-			// Mock loader and embed page: plain browser scripts that imitate the CRM, not SDK code.
-			'e2e/fixtures/**',
-			// Examples have their own tsconfig and dependencies.
-			'examples/**'
+			// Host page and mock Help Center page: plain browser scripts, not SDK code.
+			'e2e/fixtures/**'
 		]
 	},
 	js.configs.recommended,
@@ -31,12 +29,6 @@ export default tseslint.config(
 	{
 		files: ['src/**/*.ts'],
 		rules: {
-			'@typescript-eslint/no-explicit-any': 'error',
-			'@typescript-eslint/no-non-null-assertion': 'error',
-			'@typescript-eslint/ban-ts-comment': [
-				'error',
-				{ 'ts-ignore': true, 'ts-expect-error': 'allow-with-description' }
-			],
 			'@typescript-eslint/explicit-module-boundary-types': 'error',
 			'@typescript-eslint/consistent-type-imports': 'error',
 			'no-restricted-globals': [

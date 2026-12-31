@@ -2,33 +2,57 @@
 <html>
 	<head>
 		<meta charset="utf-8" />
-		<title>Mock embed</title>
+		<title>Mock Help Center page</title>
 	</head>
 	<body>
 		<pre id="log"></pre>
 		<script>
-			// Mock of the embed page inside the iframe. The tree id in the path drives scenarios,
-			// because the loader URI-encodes path segments and the SDK copies query params verbatim:
-			//   tree "silent"   never post HC_EMBED_READY
-			//   tree "refresh"  ask the host for a token refresh after receiving context
+			// Mock of the Help Center page inside the iframe. It only does what the real page was
+			// seen to do (docs/SDK_GUIDE.md, section 10):
+			//   - posts HC_EMBED_READY to its parent, to any origin
+			//   - accepts HC_SET_CONTEXT from its parent at any time, and remembers the first origin
+			//   - ignores a whole message when one value has the wrong type
+			//   - posts HC_TOKEN_REFRESH_REQUEST to the host's origin
+			// The tree id in the path drives scenarios:
+			//   tree "silent"   never posts HC_EMBED_READY
+			//   tree "refresh"  asks for a token refresh after the first context
 			const params = new URL(location.href).searchParams;
 			const instanceId = params.get('instanceId');
 			const tree = decodeURIComponent(location.pathname.split('/').pop() || '');
-			const scenario = { silent: tree === 'silent', refresh: tree === 'refresh' };
-			const state = { received: [], context: null, refresh: null };
+			const state = { contexts: [], context: null, refresh: null, hostOrigin: null };
 			window.__embed = state;
+
+			const text = (value) => value === undefined || value === null || typeof value === 'string';
+			function validContext(payload) {
+				if (!payload || typeof payload !== 'object') return false;
+				if (!text(payload.token) || !text(payload.refreshToken)) return false;
+				const user = payload.user;
+				if (user !== undefined && user !== null) {
+					if (typeof user !== 'object') return false;
+					if (![user.email, user.name, user.phone, user.externalId].every(text)) return false;
+				}
+				if (payload.categoryTags !== undefined) {
+					if (!Array.isArray(payload.categoryTags)) return false;
+					if (!payload.categoryTags.every((tag) => typeof tag === 'string')) return false;
+				}
+				return true;
+			}
+
 			window.addEventListener('message', (event) => {
 				if (event.source !== window.parent) return;
+				if (state.hostOrigin !== null && event.origin !== state.hostOrigin) return;
 				const data = event.data || {};
 				if (data.instanceId !== instanceId) return;
-				state.received.push(data);
-				if (data.type === 'HC_SET_CONTEXT') {
+				if (data.type === 'HC_SET_CONTEXT' && validContext(data.payload)) {
+					const first = state.hostOrigin === null;
+					state.hostOrigin = event.origin;
 					state.context = data.payload;
+					state.contexts.push(data.payload);
 					document.getElementById('log').textContent = JSON.stringify(data.payload);
-					if (scenario.refresh) {
+					if (first && tree === 'refresh') {
 						window.parent.postMessage(
 							{ type: 'HC_TOKEN_REFRESH_REQUEST', instanceId },
-							event.origin
+							state.hostOrigin
 						);
 					}
 				}
@@ -36,7 +60,7 @@
 					state.refresh = data;
 				}
 			});
-			if (!scenario.silent) {
+			if (tree !== 'silent') {
 				window.parent.postMessage({ type: 'HC_EMBED_READY', instanceId }, '*');
 			}
 		</script>

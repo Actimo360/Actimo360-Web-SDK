@@ -1,36 +1,25 @@
 /**
- * Actimo360 Web SDK.
+ * Shows the Actimo360 Help Center inside a web page.
  *
- * Typed wrapper around the Help Center embed loader. Nothing in this module touches `window`
- * or `document` at import time, so it is safe to import in server-rendered code.
+ * @remarks
+ * Nothing in this package touches `window` or `document` when it is imported, so it is safe to
+ * import in server-rendered code.
  *
  * @packageDocumentation
  */
 
-export { createHelpCenter, initActimo360 } from './client.js';
-export { isHelpCenterSupported } from './env.js';
-export { HelpCenterError, isHelpCenterError } from './errors.js';
-export type { HelpCenterErrorCode, HelpCenterErrorOptions } from './errors.js';
+export { Actimo360 } from './client';
+export { isHelpCenterSupported } from './browser';
+export { HelpCenterError, isHelpCenterError } from './errors';
+export type { HelpCenterErrorCode, HelpCenterErrorOptions } from './errors';
 export type {
-	BuilderRenderOptions,
-	ClientState,
-	CredentialProvider,
-	CredentialStep,
-	DestroyReason,
-	HelpCenterBuilder,
-	HelpCenterClient,
-	HelpCenterConfig,
-	HelpCenterInstance,
-	HelpCenterPortal,
-	HelpCenterUser,
-	InstanceEvents,
-	InstanceFilter,
-	InstanceState,
-	LoaderLoadConfig,
-	MaybePromise,
-	PortalOptions,
+	Actimo360Options,
+	EventEmitter,
+	HelpCenter,
+	HelpCenterEvents,
+	HelpCenterIds,
+	HelpCenterState,
+	User,
 	ReadyInfo,
-	RenderOptions,
-	TreeRenderOptions,
-	WaitForReadyOptions
-} from './types.js';
+	TokenProvider
+} from './types';
